@@ -716,11 +716,8 @@ function shouldUseNativePickerlessUpload(control) {
 
     const userText = uploadControlUserText(control);
 
-    // "Upload from computer" is the site's native picker entry point.
-    if (/\bupload\s+from\s+computer\b/i.test(userText))
-        return true;
-
-    if (!/\bupload\s+files?\b/i.test(userText))
+    // "Upload from computer" is the site's native picker entry point on a plain page.
+    if (!/\bupload\s+(?:files?|from\s+computer)\b/i.test(userText))
         return false;
 
     // Menu items are pickerless by design; keep the overlay for those.
@@ -736,7 +733,11 @@ function shouldUseNativePickerlessUpload(control) {
     if (parent && parent !== document.body && parent.querySelector && parent.querySelector('input[type="file"]'))
         return false;
 
-    return !(control.closest && control.closest('[role="dialog"], [aria-modal="true"]'));
+    // Menus and dialogs are the overlay's territory, including inside iframes.
+    if (control.closest && control.closest('[role="dialog"], [aria-modal="true"]'))
+        return false;
+
+    return window.top === window;
 }
 
 function shouldAllowNativeUploadActivation(control) {
