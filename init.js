@@ -711,11 +711,36 @@ function isLikelyPickerlessUploadText(text, negativeText = text, element = null)
 }
 
 function shouldUseNativePickerlessUpload(control) {
-    return false;
+    if (!control)
+        return false;
+
+    const userText = uploadControlUserText(control);
+
+    // "Upload from computer" is the site's native picker entry point.
+    if (/\bupload\s+from\s+computer\b/i.test(userText))
+        return true;
+
+    if (!/\bupload\s+files?\b/i.test(userText))
+        return false;
+
+    // Menu items are pickerless by design; keep the overlay for those.
+    if (isUploadMenuChoice(control))
+        return false;
+
+    // A file input in the same label/container means the page already owns
+    // the picker. Don't replace it with our proxy input.
+    if (control.querySelector && control.querySelector('input[type="file"]'))
+        return false;
+
+    const parent = control.parentElement;
+    if (parent && parent !== document.body && parent.querySelector && parent.querySelector('input[type="file"]'))
+        return false;
+
+    return !(control.closest && control.closest('[role="dialog"], [aria-modal="true"]'));
 }
 
 function shouldAllowNativeUploadActivation(control) {
-    return false;
+    return shouldUseNativePickerlessUpload(control);
 }
 
 function isPickerlessUploadButton(element) {
@@ -765,6 +790,13 @@ function findPickerlessUploadControl(event) {
 }
 
 function openOverlayForDropUpload(control) {
+    // A new pickerless activation supersedes any native-picker suppression
+    // left behind by the previous one. The isolated world reads the DOM copy.
+    suppressPickerlessFileActivationUntil = 0;
+    try {
+        delete document.documentElement.dataset.cnpSuppressFileActivation;
+    } catch (e) { }
+
     const dropTarget = findDropTarget(control);
     const input = document.createElement('input');
     input.type = 'file';
