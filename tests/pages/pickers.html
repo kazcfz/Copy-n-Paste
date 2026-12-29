@@ -1,0 +1,151 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Ways to open a file picker</title>
+    <style>
+        body { margin: 8px; font: 14px sans-serif; }
+        #triggers { display: grid; grid-template-columns: repeat(4, 220px); gap: 6px; }
+        #triggers > * { height: 24px; }
+    </style>
+</head>
+<body>
+    <div id="triggers"></div>
+    <div id="inputs"></div>
+    <script>
+        // Every trigger says what the browser does without any extension: `picker` (native file picker) or `nothing`.
+        // tests/pickers.spec.js first verifies that with the extension off, then expects the overlay in the picker's place.
+        window.scenarios = {};
+        window.log = [];
+        const $ = id => document.getElementById(id);
+
+        for (const type of ['input', 'change', 'cancel'])
+            addEventListener(type, event => log.push(`${type} ${event.composedPath()[0].id}`), true);
+
+        function fileInput(id, properties = {}) {
+            const input = document.createElement('input');
+            Object.assign(input, { type: 'file', id }, properties);
+            return input;
+        }
+
+        function hiddenInput(id, properties) {
+            const input = fileInput(id, { hidden: true, ...properties });
+            $('inputs').append(input);
+            return input;
+        }
+
+        function button(name, native, onclick, extra = {}) {
+            const element = document.createElement('button');
+            element.id = name;
+            element.textContent = name;
+            element.onclick = onclick;
+            $('triggers').append(element);
+            scenarios[name] = { native, ...extra };
+            return element;
+        }
+
+        // Clicked directly
+        $('triggers').append(fileInput('direct'));
+        scenarios.direct = { native: 'picker' };
+        const labelFor = Object.assign(document.createElement('label'), { id: 'label-for', htmlFor: 'label-for-input', textContent: 'label-for' });
+        hiddenInput('label-for-input');
+        $('triggers').append(labelFor);
+        scenarios['label-for'] = { native: 'picker' };
+        const labelAround = Object.assign(document.createElement('label'), { id: 'label-around', textContent: 'label-around' });
+        labelAround.append(fileInput('label-around-input', { hidden: true }));
+        $('triggers').append(labelAround);
+        scenarios['label-around'] = { native: 'picker' };
+
+        // Opened by script
+        const connected = hiddenInput('connected');
+        button('click', 'picker', () => connected.click());
+        button('click-detached', 'picker', () => fileInput('detached').click());
+        button('click-late', 'picker', () => setTimeout(() => connected.click(), 1000));
+        button('click-after-await', 'picker', async () => { await fetch(location.href); connected.click(); });
+        button('showpicker', 'picker', () => connected.showPicker());
+        button('showpicker-detached', 'picker', () => fileInput('detached').showPicker());
+        button('dispatch-cancelable', 'picker', () => connected.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })));
+        // expo-image-picker (Bluesky): preventDefault() has no effect on this one
+        button('dispatch-not-cancelable', 'picker', () => connected.dispatchEvent(new MouseEvent('click')));
+        button('created-on-click', 'picker', () => { const input = fileInput('created', { hidden: true }); document.body.append(input); input.click(); input.remove(); });
+        button('cached-native-click', 'picker', () => {
+            const frame = document.createElement('iframe');
+            document.body.append(frame);
+            const { click } = frame.contentWindow.HTMLElement.prototype;
+            click.call(connected);
+            frame.remove();
+        });
+
+        // Two activations from one gesture. The first picker uses up the activation, so users never see two
+        const doubleLabel = Object.assign(document.createElement('label'), { id: 'label-and-click', textContent: 'label-and-click' });
+        const doubleInput = fileInput('label-and-click-input', { hidden: true });
+        doubleLabel.append(doubleInput);
+        doubleLabel.onclick = event => { if (event.target === doubleLabel) doubleInput.click(); };
+        $('triggers').append(doubleLabel);
+        scenarios['label-and-click'] = { native: 'picker', repeated: true };
+        button('click-twice', 'picker', () => { connected.click(); connected.click(); }, { repeated: true });
+
+        // The page has a say
+        const vetoed = hiddenInput('vetoed');
+        vetoed.addEventListener('click', event => event.preventDefault());
+        button('vetoed-by-input', 'nothing', () => vetoed.click());
+        const vetoedLater = hiddenInput('vetoed-later');
+        window.addEventListener('click', event => { if (event.target === vetoedLater) event.preventDefault(); });
+        button('vetoed-by-window', 'nothing', () => vetoedLater.click());
+        const vetoedDetached = fileInput('vetoed-detached');
+        vetoedDetached.onclick = () => false;
+        button('vetoed-detached', 'nothing', () => vetoedDetached.click());
+        const vetoedStopped = hiddenInput('vetoed-stopped');
+        vetoedStopped.addEventListener('click', event => { event.stopPropagation(); event.preventDefault(); });
+        button('vetoed-and-stopped', 'nothing', () => vetoedStopped.click());
+        const stopped = hiddenInput('stopped');
+        stopped.addEventListener('click', event => event.stopPropagation());
+        button('stopped-at-input', 'picker', () => stopped.click());
+        const stoppedEarly = hiddenInput('stopped-early');
+        document.addEventListener('click', event => { if (event.target === stoppedEarly) event.stopPropagation(); }, true);
+        button('stopped-at-document', 'picker', () => stoppedEarly.click());
+        const stoppedHard = hiddenInput('stopped-hard');
+        stoppedHard.addEventListener('click', event => event.stopImmediatePropagation());
+        button('stopped-immediately', 'picker', () => stoppedHard.click(), { overlay: false }); // keeps the native picker by design
+
+        // Nothing to open
+        const disabled = hiddenInput('disabled', { disabled: true });
+        button('disabled', 'nothing', () => disabled.click());
+        const fieldset = Object.assign(document.createElement('fieldset'), { disabled: true, hidden: true });
+        fieldset.append(fileInput('disabled-fieldset-input'));
+        $('inputs').append(fieldset);
+        button('disabled-fieldset', 'nothing', () => $('disabled-fieldset-input').click());
+        button('unrelated-button', 'nothing', () => { });
+        button('Upload Files', 'nothing', () => { }); // 1.7.0 went by the text and took over buttons like this
+
+        // Stays native by design
+        const folder = hiddenInput('folder', { webkitdirectory: true });
+        button('folder-input', 'picker', () => folder.click(), { overlay: false });
+
+        // Shadow roots
+        for (const mode of ['open', 'closed']) {
+            const host = document.createElement('div');
+            host.id = `shadow-${mode}`;
+            const root = host.attachShadow({ mode });
+            const input = fileInput(`shadow-${mode}-input`);
+            root.append(input);
+            $('triggers').append(host);
+            scenarios[host.id] = { native: 'picker' };
+            button(`shadow-${mode}-click`, 'picker', () => input.click());
+            button(`shadow-${mode}-showpicker`, 'picker', () => input.showPicker());
+        }
+
+        // Frames. The overlay opens in the frame that owns the input
+        const frame = Object.assign(document.createElement('iframe'), { id: 'frame', srcdoc: '<input type=file id=in-frame>', width: 500, height: 320 });
+        document.body.append(frame);
+        button('click-into-frame', 'picker', () => frame.contentDocument.getElementById('in-frame').click(), { frame: true });
+
+        const written = Object.assign(document.createElement('iframe'), { id: 'written', width: 500, height: 320 });
+        document.body.append(written);
+        written.contentDocument.open();
+        written.contentDocument.write('<!doctype html><input type=file id=in-written>');
+        written.contentDocument.close();
+        button('click-into-written-frame', 'picker', () => written.contentDocument.getElementById('in-written').click(), { frame: true });
+    </script>
+</body>
+</html>

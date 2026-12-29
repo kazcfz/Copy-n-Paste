@@ -16,7 +16,7 @@
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
     },
-    "permissions": ["clipboardRead", "alarms"],
+    "permissions": ["clipboardRead"],
     "content_scripts": [
       {
         "js": ["page.js"],
@@ -27,12 +27,11 @@
         "matches": ["<all_urls>"]
       },
       {
-        "js": ["content.js"],
+        "js": ["clipboard.js", "overlay.js", "content.js"],
         "run_at": "document_start",
         "all_frames": true,
         "match_origin_as_fallback": true,
         "matches": ["<all_urls>"]
       }
-    ],
-    "background" : { "scripts": ["background.js"] }
+    ]
   }

@@ -3,14 +3,14 @@
     "name": "Copy-n-Paste: Clipboard Upload Simplified",
     "version": "0.0.0",
     "description": "Simplifies uploading copied screenshots, images, files from clipboard.",
-    "minimum_chrome_version": "111",
+    "minimum_chrome_version": "114",
     "action": {},
     "icons": {
         "16": "icons/icon16.png",
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
     },
-    "permissions": ["clipboardRead", "alarms"],
+    "permissions": ["clipboardRead"],
     "content_scripts": [
       {
         "js": ["page.js"],
@@ -21,12 +21,11 @@
         "matches": ["<all_urls>"]
       },
       {
-        "js": ["content.js"],
+        "js": ["clipboard.js", "overlay.js", "content.js"],
         "run_at": "document_start",
         "all_frames": true,
         "match_origin_as_fallback": true,
         "matches": ["<all_urls>"]
       }
-    ],
-    "background" : { "service_worker": "background.js" }
+    ]
   }

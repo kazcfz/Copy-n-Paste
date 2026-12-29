@@ -1,0 +1,39 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Upload target</title>
+    <style>
+        body { margin: 0; padding: 8px; font: 14px sans-serif; }
+        input, button, textarea { display: block; margin: 0 0 6px; }
+    </style>
+    <script>
+        // Records what a website receives: every event on the inputs, and every file completely
+        window.events = [];
+        window.received = [];
+        const hex = buffer => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        for (const type of ['input', 'change', 'cancel'])
+            addEventListener(type, event => {
+                const input = event.composedPath()[0];
+                if (input.type !== 'file')
+                    return;
+                events.push(`${type} bubbles=${event.bubbles} composed=${event.composed} files=${input.files.length} value=${input.value.replace('C:\\fakepath\\', '')}`);
+                if (type === 'change')
+                    received.push(Promise.all([...input.files].map(async file => ({
+                        name: file.name, type: file.type, size: file.size, lastModified: file.lastModified,
+                        sha256: hex(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())),
+                    }))));
+            }, true);
+        window.receivedFiles = async () => Promise.all(window.received);
+    </script>
+</head>
+<body>
+    <input type="file" id="single">
+    <input type="file" id="multiple" multiple>
+    <button id="hidden-button" onclick="document.getElementById('hidden').click()">Attach</button><input type="file" id="hidden" hidden>
+    <textarea id="notes"></textarea>
+    <div id="editor" contenteditable="true">Rich text editor</div>
+    <button id="open-dialog" onclick="document.getElementById('dialog').showModal()">Dialog</button>
+    <dialog id="dialog"><input type="file" id="in-dialog"></dialog>
+</body>
+</html>

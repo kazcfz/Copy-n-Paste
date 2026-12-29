@@ -1,141 +1,211 @@
-// Playwright fixtures: every test gets a fresh browser context with the built extension (dist/) loaded.
-// Chromium loads it unpacked; Firefox installs it as a temporary add-on over the remote debugging protocol.
+// Playwright fixtures that run the built extension (dist/) in a fresh browser context per test.
+// Options: `extension: false` runs the same page without it, which shows what the browser does natively.
 const { test: base, expect, chromium, firefox } = require('@playwright/test');
+const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { installTemporaryAddon } = require('./rdp');
 
-const DIST = path.resolve(__dirname, '../../dist');
+const ROOT = path.resolve(__dirname, '../..');
+const PAGES = path.join(ROOT, 'tests', 'pages');
+// CNP_DIST lets the mutation check test deliberately broken builds
+const DIST = path.resolve(ROOT, process.env.CNP_DIST || 'dist');
 const VIEWPORT = { width: 1280, height: 800 };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml' };
 
-// Live sites need the corporate/system proxy when one is configured through the environment
+// The overlay's layout (overlay.js), relative to its top-left corner
+const PREVIEW = { x: 137, y: 84 };
+const UPLOAD = { x: 137, y: 212 };
+const ARMED = 900; // ms: 500 ms arming delay + up to 100 ms until Chromium reports visibility + margin
+
+// Live sites may need the system proxy
 function proxyFromEnv() {
     const server = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY || process.env.http_proxy;
     return server ? { server, bypass: process.env.NO_PROXY || process.env.no_proxy || '' } : undefined;
 }
 
+async function launchChromium(channel, extension) {
+    const directory = path.join(DIST, 'chromium');
+    const branded = Boolean(channel);
+    // Extensions need a persistent context. Headed: headless browsers have a clipboard of their own
+    const context = await chromium.launchPersistentContext('', {
+        channel,
+        headless: false,
+        viewport: VIEWPORT,
+        proxy: proxyFromEnv(),
+        // Branded Chrome and Edge ignore --load-extension
+        args: !extension ? [] : branded ? ['--enable-unsafe-extension-debugging'] : [`--disable-extensions-except=${directory}`, `--load-extension=${directory}`],
+        ignoreDefaultArgs: extension && branded ? ['--disable-extensions'] : undefined,
+    });
+    if (extension && branded) {
+        const session = await context.browser().newBrowserCDPSession();
+        await session.send('Extensions.loadUnpacked', { path: directory });
+    }
+    return context;
+}
+
+async function launchFirefox(port) {
+    const browser = await firefox.launch({
+        headless: false,
+        proxy: proxyFromEnv(),
+        args: ['-start-debugger-server', String(port)],
+        firefoxUserPrefs: { 'devtools.debugger.remote-enabled': true, 'devtools.debugger.prompt-connection': false, 'devtools.chrome.enabled': true },
+    });
+    return { browser, install: () => installTemporaryAddon(port, path.join(DIST, 'firefox')) };
+}
+
 const test = base.extend({
-    firefoxWithExtension: [async ({ browserName }, use, workerInfo) => {
-        if (browserName !== 'firefox')
-            return use(null);
-        const port = 6100 + workerInfo.workerIndex;
-        const browser = await firefox.launch({
-            headless: false,
-            proxy: proxyFromEnv(),
-            args: ['-start-debugger-server', String(port)],
-            firefoxUserPrefs: {
-                'devtools.debugger.remote-enabled': true,
-                'devtools.debugger.prompt-connection': false,
-                'devtools.chrome.enabled': true,
-            },
+    extension: [true, { option: true }],
+
+    firefoxes: [async ({ browserName }, use, workerInfo) => {
+        // One browser with and one without the extension, started on demand
+        const running = {};
+        await use(async extension => {
+            if (!running[extension]) {
+                running[extension] = await launchFirefox(6100 + workerInfo.workerIndex * 2 + Number(extension));
+                if (extension)
+                    await running[extension].install();
+            }
+            return running[extension].browser;
         });
-        await installTemporaryAddon(port, path.join(DIST, 'firefox'));
-        await use(browser);
-        await browser.close();
+        for (const { browser } of Object.values(running))
+            await browser.close();
     }, { scope: 'worker' }],
 
-    context: async ({ browserName, firefoxWithExtension }, use) => {
-        let context;
-        if (browserName === 'firefox')
-            context = await firefoxWithExtension.newContext({ viewport: VIEWPORT });
-        else {
-            // Extensions only load into persistent contexts; headed so the real OS clipboard is used
-            const extension = path.join(DIST, 'chromium');
-            context = await chromium.launchPersistentContext('', {
-                headless: false,
-                viewport: VIEWPORT,
-                proxy: proxyFromEnv(),
-                args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
-            });
-        }
+    context: async ({ browserName, channel, extension, firefoxes }, use) => {
+        const context = browserName === 'firefox'
+            ? await (await firefoxes(extension)).newContext({ viewport: VIEWPORT })
+            : await launchChromium(channel, extension);
+        await serve(context);
         await use(context);
         await context.close();
     },
 
     page: async ({ context }, use) => {
-        const page = context.pages()[0] || await context.newPage();
-        await use(page);
+        await use(context.pages()[0] || await context.newPage());
     },
 
-    // Native file pickers are intercepted (no OS dialog) and recorded, so tests can tell
-    // "overlay shown" apart from "fell back to the native picker"
-    nativePicker: async ({ page }, use) => {
+    // Native pickers are intercepted: no dialog opens, but each request for one is counted
+    pickers: async ({ page }, use) => {
         const opened = [];
         page.on('filechooser', chooser => opened.push(chooser));
         await use(opened);
     },
 });
 
-// The overlay is a closed shadow root: like any page script, tests only see its host element.
-// Its visible box is found by hit-testing, since only the overlay's panel accepts pointer events:
-// a coarse scan finds the panel, then its edges are binary-searched from the centre.
-async function overlayBox(frame) {
-    return frame.evaluate(() => {
-        const host = [...document.querySelectorAll(':popover-open')].reverse().find(el => {
-            const style = getComputedStyle(el);
-            return el.localName === 'div' && style.pointerEvents === 'none' && style.zIndex === '2147483647';
-        });
-        if (!host)
-            return null;
-        const hits = (x, y) => document.elementFromPoint(x, y) === host;
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (let y = 2; y < innerHeight; y += 16)
-            for (let x = 2; x < innerWidth; x += 16)
-                if (hits(x, y)) {
-                    minX = Math.min(minX, x);
-                    minY = Math.min(minY, y);
-                    maxX = Math.max(maxX, x);
-                    maxY = Math.max(maxY, y);
-                }
-        if (minX === Infinity)
-            return null;
-        const cx = Math.round((minX + maxX) / 2), cy = Math.round((minY + maxY) / 2);
-        // Last coordinate from `inside` towards `outside` that still hits
-        const edge = (inside, outside, test) => {
-            while (Math.abs(outside - inside) > 1) {
-                const middle = Math.round((inside + outside) / 2);
-                if (test(middle))
-                    inside = middle;
-                else
-                    outside = middle;
-            }
-            return inside;
-        };
-        const left = edge(cx, -1, x => hits(x, cy));
-        const right = edge(cx, innerWidth, x => hits(x, cy));
-        const top = edge(cy, -1, y => hits(cx, y));
-        const bottom = edge(cy, innerHeight, y => hits(cx, y));
-        return { x: left, y: top, width: right - left, height: bottom - top };
+// https://<anything>.test/ serves tests/pages/ and node_modules/, so pages are secure contexts without real network
+async function serve(context, extra = {}) {
+    await context.route(/^https:\/\/[a-z-]+\.test\//, route => {
+        const { pathname } = new URL(route.request().url());
+        if (extra[pathname])
+            return route.fulfill(typeof extra[pathname] === 'string' ? { body: extra[pathname], contentType: 'text/html' } : extra[pathname]);
+        const file = path.join(pathname.startsWith('/node_modules/') ? ROOT : PAGES, decodeURIComponent(pathname));
+        if (!file.startsWith(ROOT) || !fs.existsSync(file) || !fs.statSync(file).isFile())
+            return route.fallback();
+        route.fulfill({ path: file, contentType: TYPES[path.extname(file)] });
     });
 }
 
-async function waitForOverlay(frame, timeout) {
-    await expect.poll(() => overlayBox(frame), { message: 'Copy-n-Paste overlay should open', timeout }).not.toBeNull();
-    return overlayBox(frame);
+const allFrames = page => page.frames().filter(frame => !frame.isDetached());
+
+// Finds the overlay by hit-testing its host: { frame, x, y } with the panel's corner in page coordinates, or null
+async function findOverlay(page) {
+    for (const frame of allFrames(page)) {
+        const corner = await frame.evaluate(() => {
+            const hosts = [];
+            (function search(root) {
+                for (const element of root.querySelectorAll('*')) {
+                    if (element.hasAttribute('data-copy-n-paste'))
+                        hosts.push(element);
+                    if (element.shadowRoot)
+                        search(element.shadowRoot);
+                }
+            })(document);
+            for (const host of hosts) {
+                const root = host.getRootNode();
+                const hit = (x, y) => root.elementFromPoint(x, y) === host;
+                for (let y = 1; y < innerHeight; y += 12)
+                    for (let x = 1; x < innerWidth; x += 12)
+                        if (hit(x, y)) {
+                            // The corner is rounded: go up at the middle, then left from there
+                            let top = y, left = x;
+                            const inside = Math.min(x + 20, innerWidth - 1);
+                            while (hit(inside, top - 1)) top--;
+                            while (hit(left - 1, top + 20)) left--;
+                            return { x: left, y: top };
+                        }
+            }
+            return null;
+        }).catch(() => null);
+        if (corner) {
+            const origin = await frameOrigin(frame);
+            return { frame, x: origin.x + corner.x, y: origin.y + corner.y };
+        }
+    }
+    return null;
 }
 
-async function expectNoOverlay(frame) {
-    expect(await overlayBox(frame), 'Copy-n-Paste overlay should not be open').toBeNull();
-}
-
-// Top-left of a frame's viewport in main-frame coordinates (boundingBox() is already main-frame relative)
 async function frameOrigin(frame) {
-    if (!frame.parentFrame())
-        return { x: 0, y: 0 };
-    const element = await frame.frameElement();
-    const box = await element.boundingBox();
-    const inset = await element.evaluate(el => ({
-        left: el.clientLeft + parseFloat(getComputedStyle(el).paddingLeft),
-        top: el.clientTop + parseFloat(getComputedStyle(el).paddingTop),
-    }));
-    return { x: box.x + inset.left, y: box.y + inset.top };
+    let x = 0, y = 0;
+    for (; frame.parentFrame(); frame = frame.parentFrame()) {
+        const inner = await (await frame.frameElement()).evaluate(element => {
+            const box = element.getBoundingClientRect(), style = getComputedStyle(element);
+            return { x: box.left + element.clientLeft + parseFloat(style.paddingLeft), y: box.top + element.clientTop + parseFloat(style.paddingTop) };
+        });
+        x += inner.x;
+        y += inner.y;
+    }
+    return { x, y };
 }
 
-// part: 'preview' (the clipboard preview) or 'upload' (the "Upload File" row)
-async function clickOverlay(page, frame, part) {
-    const box = await waitForOverlay(frame);
-    const origin = await frameOrigin(frame);
-    const y = part === 'upload' ? box.y + box.height - 20 : box.y + box.height * 0.38;
-    await page.mouse.click(origin.x + box.x + box.width / 2, origin.y + y);
+async function waitForOverlay(page, timeout) {
+    let overlay;
+    await expect.poll(async () => Boolean(overlay = await findOverlay(page)), { message: 'the overlay should open', timeout }).toBe(true);
+    return overlay;
 }
 
-module.exports = { test, expect, overlayBox, waitForOverlay, expectNoOverlay, clickOverlay };
+async function expectNoOverlay(page) {
+    expect(await findOverlay(page), 'no overlay should be open').toBeNull();
+}
+
+// A real mouse click in the middle of an element, without Playwright's scrolling, retries or added listeners
+async function press(page, target, frame = page.mainFrame()) {
+    const box = await frame.locator(target).first().boundingBox();
+    await page.mouse.click(box.x + Math.min(box.width / 2, 60), box.y + box.height / 2);
+}
+
+// The user's confirmation: waits until the preview accepts clicks, then clicks it
+async function clickPreview(page) {
+    const overlay = await waitForOverlay(page);
+    await page.waitForTimeout(ARMED);
+    await page.mouse.click(overlay.x + PREVIEW.x, overlay.y + PREVIEW.y);
+}
+
+async function clickUpload(page) {
+    const overlay = await waitForOverlay(page);
+    await page.mouse.click(overlay.x + UPLOAD.x, overlay.y + UPLOAD.y);
+}
+
+const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
+
+// What a page must receive for `file` on disk
+function fingerprint(file, type = 'image/png') {
+    return { name: path.basename(file), type, size: fs.statSync(file).size, lastModified: Math.trunc(fs.statSync(file).mtimeMs), sha256: sha256(fs.readFileSync(file)) };
+}
+
+// Files outside the repository, so names, sizes and dates are known exactly
+function temporaryFiles(files) {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cnp-'));
+    return Object.entries(files).map(([name, content]) => {
+        const file = path.join(directory, name);
+        fs.writeFileSync(file, content);
+        fs.utimesSync(file, new Date('2024-05-06T07:08:09Z'), new Date('2024-05-06T07:08:09Z'));
+        return file;
+    });
+}
+
+module.exports = {
+    test, expect, ROOT, DIST, PREVIEW, UPLOAD, ARMED, serve, launchFirefox, launchChromium, allFrames, findOverlay, waitForOverlay, expectNoOverlay,
+    press, clickPreview, clickUpload, sha256, fingerprint, temporaryFiles,
+};

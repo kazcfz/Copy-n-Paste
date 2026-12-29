@@ -4,7 +4,7 @@ const archiver = require('archiver');
 
 // List exactly what to include
 const includeFolders = ['icons'];
-const includeFiles = ['background.js', 'content.js', 'page.js'];
+const includeFiles = ['clipboard.js', 'overlay.js', 'content.js', 'page.js'];
 
 function ensureDir(dir) {
     if (!fs.existsSync(dir)) {

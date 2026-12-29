@@ -1,35 +1,37 @@
 /*
-Runs in the page's MAIN world at document_start, before any page script.
-Some file pickers never produce a click event that content.js can see:
-detached inputs (created with JS but never added to the page) and showPicker().
-This hands them to content.js, which decides whether to show the overlay.
-Nothing here touches clipboard data.
+The page's own (MAIN) world, document_start. Announces file pickers that content.js can't see: click() on an input
+outside the document, and showPicker(). Everything here is readable and forgeable by the page, so it carries no data
+and grants nothing: content.js applies the same checks as to any click.
 */
 (() => {
-    const nativeClick = HTMLElement.prototype.click;
-    const nativeShowPicker = HTMLInputElement.prototype.showPicker;
-    const isFileInput = el => el.localName === 'input' && el.type === 'file';
+    const { apply } = Reflect;
+    const { dispatchEvent } = EventTarget.prototype;
+    const Mouse = MouseEvent;
 
-    // Returns true when content.js takes over (it cancels the event).
-    function offerToExtension(input) {
-        // relatedTarget is how a detached element reaches the isolated world; connected ones travel via composedPath()
-        const event = input.isConnected
-            ? new CustomEvent('cnp-picker', { bubbles: true, composed: true, cancelable: true })
-            : new MouseEvent('cnp-picker', { cancelable: true, relatedTarget: input });
-        return !(input.isConnected ? input : document).dispatchEvent(event);
+    const isFileInput = node => node?.localName === 'input' && node.type === 'file';
+
+    // Returns false if content.js shows the overlay instead
+    function announce(input, cancelable) {
+        // An event can carry an element of another tree only as its relatedTarget
+        return input.isConnected
+            ? apply(dispatchEvent, input, [new Mouse('cnp-picker', { composed: true, cancelable })])
+            : apply(dispatchEvent, document, [new Mouse('cnp-picker', { relatedTarget: input, cancelable })]);
     }
 
-    HTMLElement.prototype.click = function click() {
-        // Connected inputs are handled by content.js's click listener
-        if (isFileInput(this) && !this.isConnected && offerToExtension(this))
-            this.addEventListener('click', event => event.preventDefault(), { capture: true, once: true });
-        return nativeClick.call(this);
-    };
+    // Proxies keep the native name, length and toString()
+    function patch(prototype, name, handler) {
+        if (typeof prototype[name] === 'function')
+            prototype[name] = new Proxy(prototype[name], { apply: handler });
+    }
 
-    if (nativeShowPicker)
-        HTMLInputElement.prototype.showPicker = function showPicker() {
-            if (isFileInput(this) && offerToExtension(this))
-                return;
-            return nativeShowPicker.call(this);
-        };
+    patch(HTMLElement.prototype, 'click', (click, element, args) => {
+        if (isFileInput(element) && !element.isConnected)
+            announce(element, false);
+        return apply(click, element, args);
+    });
+
+    patch(HTMLInputElement.prototype, 'showPicker', (showPicker, input, args) => {
+        if (!isFileInput(input) || announce(input, true))
+            return apply(showPicker, input, args);
+    });
 })();
