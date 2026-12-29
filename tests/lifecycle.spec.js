@@ -1,6 +1,6 @@
 // What happens around the overlay: extension installed, updated or removed with tabs open, strict page policies,
 // frames of every kind, and pages that change while the overlay is open.
-const { test, expect, launchFirefox, serve, press, waitForOverlay, findOverlay, expectNoOverlay, clickPreview, clickUpload, temporaryFiles, fingerprint, ARMED } = require('./support/fixtures');
+const { test, expect, launchFirefox, serve, press, waitForOverlay, findOverlay, expectNoOverlay, clickPreview, clickUpload, temporaryFiles, fingerprint } = require('./support/fixtures');
 const { copyFiles } = require('./support/clipboard');
 const { quarters, visibleQuarters, QUARTERS } = require('./support/images');
 
@@ -111,7 +111,7 @@ test('previews: PNG, JPEG, SVG and video are painted, other files get an icon', 
     }
 });
 
-test('frames: small ones get a smaller overlay, tiny and opaque-origin ones the native picker', async ({ page, context, pickers }) => {
+test('frames: small ones get a smaller overlay, tiny and opaque-origin ones the native picker', async ({ page, context, pickers, browserName }) => {
     copyFiles(IMAGE);
     const input = '<input type=file id=in>'.replace('type=file', 'type=file style=\'width:90px\'');
     await open(page, context, `
@@ -129,8 +129,11 @@ test('frames: small ones get a smaller overlay, tiny and opaque-origin ones the 
     await press(page, '#in', small);
     const overlay = await waitForOverlay(page);
     const scale = 170 / 238;
-    await page.waitForTimeout(ARMED);
     await page.mouse.click(overlay.x + 137 * scale, overlay.y + 84 * scale);
+    if (browserName === 'firefox') {
+        expect(await attached(small)).toEqual([]);
+        await page.keyboard.press('ControlOrMeta+V');
+    }
     await expect.poll(() => attached(small)).toEqual(['cnp-quarters.png']);
 });
 

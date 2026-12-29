@@ -1,8 +1,12 @@
-// Isolated world. The overlay: a closed shadow root in the top layer, which the page can neither read nor restyle.
+// Isolated world. Shared with picker detection in content.js.
+const openOrClosedShadowRoot = globalThis.chrome?.dom?.openOrClosedShadowRoot
+    ? element => chrome.dom.openOrClosedShadowRoot(element)
+    : element => element.openOrClosedShadowRoot;
+
+// The overlay: a closed shadow root in the top layer, which the page can neither read nor restyle.
 const cnpOverlay = (() => {
     'use strict';
 
-    const ARM_DELAY = 500; // ms the preview must have been visible before a click on it counts
     const PREVIEW = { width: 272, height: 153 };
     const SIZE = { width: 274, height: 238 };
     const MIN_SCALE = 0.5;
@@ -154,7 +158,7 @@ const cnpOverlay = (() => {
     for (const leftover of document.querySelectorAll('[data-copy-n-paste]'))
         leftover.remove();
 
-    // Returns null when no usable overlay can be shown here. `render` gets the shadow root before anything is painted
+    // Returns null when no usable overlay can be shown here. `readFiles` gets the shadow root before anything is painted
     // and returns the clipboard's files.
     function open({ anchor, point, multiple }, readFiles) {
         const scale = Math.min(1, innerWidth / SIZE.width, innerHeight / SIZE.height);
@@ -178,7 +182,6 @@ const cnpOverlay = (() => {
         const drop = el('div', 'drop', icon(PLUS, 'plus'), 'Drop files here');
         const upload = el('div', 'upload', icon(PLUS, 'plus'), ' ', multiple ? 'Upload Files' : 'Upload File');
         const box = el('div', 'box', el('div', 'panel', preview, caption, el('hr', 'line'), upload), cover, drop);
-        cover.dataset.part = 'preview';
         upload.dataset.part = 'upload';
         caption.setAttribute('role', 'status');
 
@@ -202,23 +205,26 @@ const cnpOverlay = (() => {
             return null;
         }
 
-        let visibleSince = performance.now();
-        let observer = null;
-        if (REPORTS_VISIBILITY) {
-            visibleSince = Infinity;
-            // Not visible: anything painted over the preview, or a frame that is transparent, clipped or scaled down
+        // Only the browser can tell whether a parent page obscures this frame. With no such signal,
+        // offer explicit paste from the outset and keep the preview out of the click targets.
+        const embedded = self !== top;
+        let observer, observation, pending;
+        if (files.length && (!embedded || REPORTS_VISIBILITY)) {
+            // Include the caption. 100 ms is the minimum interval between visibility reports.
             observer = new IntersectionObserver(entries => {
-                visibleSince = entries.at(-1).isVisible ? performance.now() : Infinity;
-            }, { trackVisibility: true, delay: 100 });
+                observation = entries.at(-1);
+                const confirm = pending;
+                pending = null;
+                if (confirm && visible())
+                    confirm(files);
+            }, REPORTS_VISIBILITY ? { threshold: 1, trackVisibility: true, delay: 100 } : { threshold: 1 });
             observer.observe(cover);
-        }
-
-        const suggestPaste = () => caption.replaceChildren(`Press ${PASTE_KEYS} to attach`);
-        if (files.length) {
+            cover.dataset.part = 'preview';
             cover.classList.add('ready');
-            caption.append('Click to attach to', el('span', 'site', el('bdi', '', siteName())));
-            if (!REPORTS_VISIBILITY && mayBeCovered(host))
-                suggestPaste();
+        }
+        if (files.length) {
+            const action = observer ? 'Click' : `Press ${PASTE_KEYS}`;
+            caption.append(`${action} to attach to`, el('span', 'site', el('bdi', '', siteName())));
             if (files.length > 1) {
                 const badge = el('span', 'badge', String(files.length));
                 badge.title = files.map(file => file.name).join('\n');
@@ -230,33 +236,63 @@ const cnpOverlay = (() => {
             caption.append(`then press ${PASTE_KEYS}`);
         }
 
-        return {
-            host,
-            files,
-            suggestPaste,
-            // Events are retargeted to the host, so look the part up by position
-            partAt: event => root.elementFromPoint(event.clientX, event.clientY)?.closest('[data-part]')?.dataset.part,
-            // Whether the user has been able to see the preview for long enough to click it on purpose
-            isArmed: () => performance.now() - visibleSince >= ARM_DELAY
+        function visible() {
+            return observation?.intersectionRatio === 1 && (!REPORTS_VISIBILITY || observation.isVisible)
                 && host.parentNode === container && host.matches(':popover-open')
                 && cover.getBoundingClientRect().width >= PREVIEW.width * MIN_SCALE - 1
                 && !document.documentElement.matches(ACTIVE_VIEW_TRANSITION)
-                && (REPORTS_VISIBILITY || !mayBeCovered(host)),
+                && !mayBeCovered(host);
+        }
+
+        return {
+            host,
+            // Events are retargeted to the host. Check the actual part at both press and click.
+            partAt({ clientX, clientY }) {
+                const part = root.elementFromPoint(clientX, clientY)?.closest('[data-part]')?.dataset.part;
+                if (part !== 'preview')
+                    return part;
+                // Clamping the panel to a small viewport can put it under a repeated click on the opener.
+                if (pending || (point && clientX === point.x && clientY === point.y))
+                    return;
+                // A render may already have queued a report whose callback hasn't run yet.
+                observation = observer.takeRecords().at(-1) ?? observation;
+                if (visible())
+                    return part;
+            },
+            confirm(attach) {
+                if (!embedded)
+                    return attach(files);
+                // A parent's styles can have changed since the last sample. Request a fresh first
+                // observation and consume it once, even if hidden. Never attach on a later reveal.
+                pending = attach;
+                observer.unobserve(cover);
+                observer.observe(cover);
+            },
             setDropping: dropping => drop.classList.toggle('active', dropping),
             close() {
+                pending = null;
                 observer?.disconnect();
                 host.remove();
             },
         };
     }
 
-    // Firefox can't tell whether something covers an element. Within one document only the top layer paints above the
-    // overlay, so treat anything else in there as a cover. (Covers drawn by a page around this frame go unnoticed.)
+    // A pointer-events:none cover passes hit tests. Firefox can't report occlusion, and Chromium's last
+    // report can predate a new top-layer element, including one in a closed shadow tree.
     function mayBeCovered(host) {
-        const search = root => [...root.querySelectorAll(':popover-open, :modal')].some(element => element !== host && !element.contains(host))
-            || [...root.querySelectorAll('*')].some(element => element.openOrClosedShadowRoot && search(element.openOrClosedShadowRoot));
+        function search(root) {
+            for (const element of root.querySelectorAll(':popover-open, :modal, :fullscreen'))
+                if (element !== host && !element.contains(host))
+                    return true;
+            for (const element of root.querySelectorAll('*')) {
+                const shadow = element !== host && element instanceof HTMLElement && openOrClosedShadowRoot(element);
+                if (shadow && search(shadow))
+                    return true;
+            }
+            return false;
+        }
         // In Firefox, filters on the root element apply to the top layer too
-        return search(document) || /opacity|blur|brightness|contrast|url/.test(getComputedStyle(document.documentElement).filter);
+        return search(document) || (!REPORTS_VISIBILITY && /opacity|blur|brightness|contrast|url/.test(getComputedStyle(document.documentElement).filter));
     }
 
     // Everything outside the topmost modal dialog is inert, so what the user pressed is inside it

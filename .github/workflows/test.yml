@@ -41,7 +41,7 @@ jobs:
       - name: Security and file-picker tests
         shell: bash
         run: |
-          run=(npx playwright test tests/security.spec.js --project=${{ matrix.browser }})
+          run=(npm run test:security -- --project=${{ matrix.browser }})
           if [ "$RUNNER_OS" = "Linux" ]; then
             xvfb-run --auto-servernum --server-args="-screen 0 1920x1080x24" "${run[@]}"
           else

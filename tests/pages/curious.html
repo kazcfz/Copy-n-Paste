@@ -67,7 +67,7 @@
                 const style = document.createElement('style');
                 style.textContent = '::view-transition { pointer-events: none } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-play-state: paused }';
                 document.head.append(style);
-                document.startViewTransition(() => { });
+                return document.startViewTransition(() => { }).ready;
             },
             'moved into a transparent element': () => {
                 const parent = document.body.appendChild(document.createElement('div'));

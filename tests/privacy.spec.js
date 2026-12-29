@@ -1,6 +1,6 @@
 // The clipboard belongs to the user until they confirm. pages/curious.html watches every channel we know of through
 // which a page could learn about it earlier, and tries to make the confirmation happen unnoticed.
-const { test, expect, PREVIEW, ARMED, waitForOverlay, expectNoOverlay, press, clickPreview, temporaryFiles } = require('./support/fixtures');
+const { test, expect, PREVIEW, UPLOAD, waitForOverlay, expectNoOverlay, press, clickPreview, temporaryFiles } = require('./support/fixtures');
 const { copyFiles, copyImage, copyText } = require('./support/clipboard');
 const { quarters, visibleQuarters, QUARTERS } = require('./support/images');
 
@@ -52,7 +52,6 @@ test('reading the clipboard moves no focus, selection or caret that the page cou
     await page.evaluate(() => { window.noticed.length = 0; });
     await press(page, '#hidden-button');
     await waitForOverlay(page);
-    await page.waitForTimeout(ARMED);
     expect(await state()).toEqual(before);
     await clickPreview(page);
     await expectNoOverlay(page);
@@ -66,7 +65,7 @@ test('the page cannot confirm by itself', async ({ page, browserName }) => {
     await page.goto(URL);
     await press(page, '#attach');
     const { x, y } = await waitForOverlay(page);
-    await page.waitForTimeout(ARMED);
+    await expect.poll(() => visibleQuarters(page, { x, y })).toEqual(QUARTERS);
     await page.evaluate(({ clientX, clientY, chromium }) => {
         window.planting = true;
         const host = document.querySelector('[data-copy-n-paste]');
@@ -98,27 +97,67 @@ test('the page cannot confirm by itself', async ({ page, browserName }) => {
     await expect.poll(() => confirmed(page)).toEqual([IMAGE.split(/[\\/]/).pop()]);
 });
 
-test('a click right after opening, or one that began before, does not confirm', async ({ page }) => {
+test('the first click on a visible preview attaches immediately', async ({ page }) => {
     copyFiles(IMAGE);
     await page.goto(URL);
+    await press(page, '#attach');
+    const overlay = await waitForOverlay(page);
+    await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
+    await page.mouse.click(overlay.x + PREVIEW.x, overlay.y + PREVIEW.y);
+    expect(await confirmed(page)).toEqual([IMAGE.split(/[\\/]/).pop()]);
+    await expectNoOverlay(page);
+});
+
+test('a press that starts before opening or on Upload cannot confirm the preview', async ({ page }) => {
+    copyFiles(IMAGE);
+    await page.goto(URL);
+    await page.evaluate(() => {
+        document.getElementById('attach').onpointerdown = () => document.getElementById('input').click();
+    });
     const box = await page.locator('#attach').boundingBox();
-    const [x, y] = [box.x + 20, box.y + 10];
-    // Double, triple, quadruple click at the place where the preview appears
-    await page.mouse.click(x, y);
-    for (let i = 0; i < 3; i++)
-        await page.mouse.click(x + PREVIEW.x, y + PREVIEW.y);
-    await page.waitForTimeout(ARMED);
-    expect(await confirmed(page)).toEqual([]);
-    await page.keyboard.press('Escape');
-    // Pressed right after opening, released much later
-    await page.mouse.click(x, y);
-    await page.mouse.move(x + PREVIEW.x, y + PREVIEW.y);
+    await page.mouse.move(box.x + 20, box.y + 10);
     await page.mouse.down();
-    await page.waitForTimeout(ARMED);
+    const { x, y } = await waitForOverlay(page);
+    await page.mouse.move(x + PREVIEW.x, y + PREVIEW.y);
+    await page.mouse.up();
+    expect(await confirmed(page)).toEqual([]);
+    await page.mouse.move(x + UPLOAD.x, y + UPLOAD.y);
+    await page.mouse.down();
+    await page.mouse.move(x + PREVIEW.x, y + PREVIEW.y);
     await page.mouse.up();
     expect(await confirmed(page)).toEqual([]);
     await clickPreview(page);
     await expect.poll(() => confirmed(page)).toHaveLength(1);
+});
+
+test('repeating the opening click when the preview has to overlap the opener does not attach', async ({ page }) => {
+    copyFiles(IMAGE);
+    await page.setViewportSize({ width: 280, height: 245 });
+    await page.goto(URL);
+    await page.mouse.click(35, 18);
+    const overlay = await waitForOverlay(page);
+    await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
+    await page.mouse.click(35, 18);
+    expect(await confirmed(page)).toEqual([]);
+    await clickPreview(page);
+    expect(await confirmed(page)).toHaveLength(1);
+});
+
+test('a click-through cover at either end of the press blocks attachment', async ({ page }) => {
+    copyFiles(IMAGE);
+    for (const coveredAtPress of [true, false]) {
+        await page.goto(URL);
+        await press(page, '#attach');
+        const overlay = await waitForOverlay(page);
+        await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
+        await page.mouse.move(overlay.x + PREVIEW.x, overlay.y + PREVIEW.y);
+        if (coveredAtPress)
+            await page.evaluate(() => document.getElementById('cover').showPopover());
+        await page.mouse.down();
+        await page.evaluate(() => document.getElementById('cover').togglePopover());
+        await page.mouse.up();
+        expect(await confirmed(page)).toEqual([]);
+    }
 });
 
 test('one gesture opens one overlay, however often the page asks', async ({ page, pickers }) => {
@@ -143,9 +182,8 @@ test.describe('the page cannot make the user confirm something they cannot see',
             await page.goto(URL);
             await press(page, '#attach');
             let overlay = await waitForOverlay(page);
-            await page.waitForTimeout(ARMED);
+            await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
             await page.evaluate(name => window.redress[name](), attempt);
-            await page.waitForTimeout(ARMED);
             const scale = attempt === 'shrunk with the page' ? 0.3 : 1;
             if (scale !== 1)
                 overlay = await waitForOverlay(page);
@@ -174,23 +212,28 @@ test('the page cannot hide, move or restyle the overlay', async ({ page }) => {
     }
 });
 
-test('an input in a cross-origin frame: neither page learns anything before, only the frame gets the file', async ({ page }) => {
+test('an input in a cross-origin frame: neither page learns anything before, only the frame gets the file', async ({ page, browserName }) => {
     copyFiles(IMAGE);
     await page.goto(`${URL}?framed`);
     const frame = page.frame({ url: /other\.test/ });
     await frame.waitForLoadState();
     await press(page, '#attach', frame);
-    expect((await waitForOverlay(page)).frame).toBe(frame);
-    await page.waitForTimeout(1000);
+    const overlay = await waitForOverlay(page);
+    expect(overlay.frame).toBe(frame);
+    await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
     expect(await confirmed(frame)).toEqual([]);
     await clickPreview(page);
+    if (browserName === 'firefox') {
+        // Without visibility tracking the parent could cover the frame without changing its geometry.
+        expect(await confirmed(frame)).toEqual([]);
+        await page.keyboard.press('ControlOrMeta+V');
+    }
     await expect.poll(() => confirmed(frame)).toHaveLength(1);
     expect(await confirmed(page)).toEqual([]);
     expect([...await leaks(page), ...await leaks(frame)]).toEqual([]);
 });
 
-test('a frame that its parent page hides or shrinks does not confirm', async ({ page, browserName }) => {
-    test.skip(browserName === 'firefox', 'known limitation: Firefox does not report this, see docs/ARCHITECTURE.md');
+test('a frame that its parent page hides or shrinks does not confirm', async ({ page }) => {
     copyFiles(IMAGE);
     for (const style of ['opacity: 0.01', 'transform: scale(0.3)', 'clip-path: inset(0 0 95% 0)', 'filter: opacity(0.05)']) {
         await page.goto(`${URL}?framed`);
@@ -198,12 +241,17 @@ test('a frame that its parent page hides or shrinks does not confirm', async ({ 
         await frame.waitForLoadState();
         await press(page, '#attach', frame);
         const overlay = await waitForOverlay(page);
+        await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
         await page.evaluate(css => { document.getElementById('framed').style.cssText += '; transform-origin: 0 0; ' + css; }, style);
-        await page.waitForTimeout(ARMED);
+        await expect.poll(() => visibleQuarters(page, overlay)).not.toEqual(QUARTERS);
         const scale = style.includes('scale') ? 0.3 : 1;
         const box = await page.locator('#framed').boundingBox();
         await page.mouse.click(box.x + (overlay.x - box.x + PREVIEW.x) * scale, box.y + (overlay.y - box.y + PREVIEW.y) * scale);
         await page.waitForTimeout(300);
+        expect.soft(await confirmed(frame), style).toEqual([]);
+        // A refused click must not turn into an attachment when the page reveals the frame.
+        await page.evaluate(() => document.getElementById('framed').removeAttribute('style'));
+        await expect.poll(() => visibleQuarters(page, overlay)).toEqual(QUARTERS);
         expect.soft(await confirmed(frame), style).toEqual([]);
     }
 });

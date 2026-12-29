@@ -2,7 +2,7 @@
   "scripts": {
     "build": "node build.js",
     "test": "playwright test",
-    "test:security": "playwright test tests/security.spec.js",
+    "test:security": "node build.js && playwright test tests/privacy.spec.js tests/pickers.spec.js",
     "test:sites": "playwright test tests/sites.spec.js",
     "test:chromium": "playwright test --project=chromium",
     "test:firefox": "playwright test --project=firefox",

@@ -13,7 +13,9 @@ Copy-n-Paste: Clipboard Upload Simplified is a lightweight extension for Chromiu
 ## ❓ How to use
 1. Copy images/files OR take a screenshot
 2. Click on the website's attach/upload file button (or similar)
-3. Extension overlay pops up to preview and attach from clipboard
+3. Click the preview once to attach the files shown, or press Ctrl+V (⌘V on macOS) to attach the current clipboard files.
+
+In an embedded page, Firefox cannot tell whether the surrounding page has hidden the preview. Use the paste shortcut shown there or choose **Upload File**. See [how clipboard attachment works](docs/ARCHITECTURE.md).
 
 <i>macOS saves screenshots as files unless Control is added (<kbd>⌃</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd>), which copies them to the clipboard instead.</i>
 <br><br>
@@ -71,6 +73,7 @@ Automated tests run the built extension in Playwright's Chromium and Firefox on 
 ```sh
 npm install
 npx playwright install chromium firefox
+npm run build           # tests load the unpacked extensions from dist/
 npm test                # everything, both browsers
 npm run test:security   # hostile-page security checks and every file-picker mechanism
 npm run test:sites      # live public websites (needs internet)

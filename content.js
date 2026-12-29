@@ -19,9 +19,6 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     let gesture = { id: 0, at: -Infinity };
 
     const listeners = new AbortController();
-    const openOrClosedShadowRoot = globalThis.chrome?.dom?.openOrClosedShadowRoot
-        ? element => chrome.dom.openOrClosedShadowRoot(element)
-        : element => element.openOrClosedShadowRoot;
     const isFileInput = node => node?.localName === 'input' && node.type === 'file';
 
     // Events on the overlay stay hidden from the page: its popups would take them for clicks outside and close,
@@ -57,6 +54,8 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     function onGesture(event) {
         if (!event.isTrusted || event.repeat || event.target === session?.view.host)
             return;
+        if (session && event.type === 'pointerdown')
+            session.pressed = false;
         const path = event.composedPath();
         const now = performance.now();
         // A click belongs to the press before it, and so does the click a label forwards to its input
@@ -187,9 +186,12 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
         const { view } = session;
         switch (event.type) {
             case 'pointerdown':
-                // The press must begin on a preview that is already visible, not on what was there before
-                session.pressed = view.isArmed() && view.partAt(event);
+                // The opening gesture cannot authorize a transfer. A fresh press must start on this preview.
+                session.pressed = event.isPrimary && event.button === 0 && view.partAt(event) === 'preview';
                 gesture.usedAt = performance.now();
+                break;
+            case 'pointercancel':
+                session.pressed = false;
                 break;
             case 'mousedown': // keeps the focus where it is
             case 'dragstart':
@@ -217,15 +219,12 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
 
     function onOverlayClick(part) {
         const { view, input, pressed } = session;
+        session.pressed = false;
         if (part === 'upload') {
             close();
             openNativePicker(input);
-        } else if (part === 'preview' && view.files.length) {
-            if (pressed === 'preview' && view.isArmed())
-                attach(view.files);
-            else
-                view.suggestPaste();
-        }
+        } else if (part === 'preview' && pressed)
+            view.confirm(attach);
     }
 
     function openNativePicker(input) {

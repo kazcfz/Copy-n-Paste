@@ -17,7 +17,6 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 // The overlay's layout (overlay.js), relative to its top-left corner
 const PREVIEW = { x: 137, y: 84 };
 const UPLOAD = { x: 137, y: 212 };
-const ARMED = 900; // ms: 500 ms arming delay + up to 100 ms until Chromium reports visibility + margin
 
 // Live sites may need the system proxy
 function proxyFromEnv() {
@@ -185,10 +184,9 @@ async function press(page, target, frame = page.mainFrame()) {
     await page.mouse.click(x, y);
 }
 
-// The user's confirmation: waits until the preview accepts clicks, then clicks it
+// One click as soon as the preview is found. Never retry a refused confirmation.
 async function clickPreview(page) {
     const overlay = await waitForOverlay(page);
-    await page.waitForTimeout(ARMED);
     await page.mouse.click(overlay.x + PREVIEW.x, overlay.y + PREVIEW.y);
 }
 
@@ -216,6 +214,6 @@ function temporaryFiles(files) {
 }
 
 module.exports = {
-    test, expect, ROOT, DIST, PREVIEW, UPLOAD, ARMED, serve, launchFirefox, launchChromium, allFrames, findOverlay, waitForOverlay, expectNoOverlay,
+    test, expect, ROOT, DIST, PREVIEW, UPLOAD, serve, launchFirefox, launchChromium, allFrames, findOverlay, waitForOverlay, expectNoOverlay,
     press, clickPreview, clickUpload, sha256, fingerprint, temporaryFiles,
 };

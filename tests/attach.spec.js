@@ -1,6 +1,6 @@
 // Complete uploads from the OS clipboard: the page must receive exactly the copied files, with the same events
 // as from the native picker.
-const { test, expect, PREVIEW, ARMED, waitForOverlay, expectNoOverlay, press, clickPreview, clickUpload, fingerprint, temporaryFiles, findOverlay } = require('./support/fixtures');
+const { test, expect, PREVIEW, waitForOverlay, expectNoOverlay, press, clickPreview, clickUpload, fingerprint, temporaryFiles, findOverlay } = require('./support/fixtures');
 const { copyFiles, copyImage, copyText } = require('./support/clipboard');
 const fs = require('fs');
 const path = require('path');
@@ -132,7 +132,6 @@ for (const [name, copy] of [
         await page.goto(URL);
         await press(page, '#multiple');
         const overlay = await waitForOverlay(page);
-        await page.waitForTimeout(ARMED);
         await page.mouse.click(overlay.x + PREVIEW.x, overlay.y + PREVIEW.y);
         await page.waitForTimeout(300);
         expect(await events(page)).toEqual([]);
