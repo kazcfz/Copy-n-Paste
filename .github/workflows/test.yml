@@ -30,6 +30,15 @@ jobs:
 
       - run: npm ci
 
+      - name: Install latest Playwright
+        run: npm install --no-save --package-lock=false @playwright/test@latest
+
+      - name: Show Playwright version
+        run: npx playwright --version
+
+      - name: Install browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
       # System packages are only needed on Linux (on Windows --with-deps installs Media Foundation, taking minutes)
       - run: npx playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} ${{ matrix.browser }}
 
