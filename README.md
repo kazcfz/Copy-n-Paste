@@ -1,7 +1,3 @@
-> [!CAUTION]
-> Fixing security vulnerabilities (see [issue #39](https://github.com/kazcfz/Copy-n-Paste/issues/39)). Use at your own risk.
-
-<br><br>
 <p align="center"><img src="media_kit/banner.svg" alt="Copy-n-Paste: Clipboard Upload Simplified" width="580px"></p>
 <p align="center">
     <a href="https://chromewebstore.google.com/detail/bnmdedmhngbeofnafobjmcihealecgnf"><img src="https://raw.githubusercontent.com/kazcfz/Browser-Extension-Promo-Badges/refs/heads/main/Google/Chrome%20Web%20Store/SVG%20(with%20border).svg" alt="Get Copy-n-Paste for Chromium" height="75px"></a>
@@ -18,6 +14,8 @@ Copy-n-Paste: Clipboard Upload Simplified is a lightweight extension for Chromiu
 1. Copy images/files OR take a screenshot
 2. Click on the website's attach/upload file button (or similar)
 3. Extension overlay pops up to preview and attach from clipboard
+
+<i>macOS saves screenshots as files unless Control is added (<kbd>⌃</kbd><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd>), which copies them to the clipboard instead.</i>
 <br><br>
 
 ## 🚀 Features
@@ -45,30 +43,39 @@ Copy-n-Paste: Clipboard Upload Simplified is a lightweight extension for Chromiu
 </td><td>
 
 <i>Legend: **✓** Compatible, **⨉** Not compatible, **?** Untested</i><br>
-<i>*Works with Opera Easy Files enabled, which is activated when clicking [+ Upload File] button.</i>
+<i>*Works with Opera Easy Files enabled, which is activated when clicking [+ Upload File] button.</i><br>
+<i>Requires Chromium 111+ or Firefox 140+.</i>
 
 </td></tr></table>
 <br><br>
 
 ## Getting Started (for <sub><img src="https://upload.wikimedia.org/wikipedia/commons/2/28/Chromium_Logo.svg" height="27px"></sub> Chromium developers/testers)
-1. Download and extract source code
+1. Download and extract source code, then run `npm install` and `npm run build`
 2. Visit the Extensions page
     - <sub><sub><img src="https://www.google.com.my/chrome/static/images/chrome-logo-m100.svg" alt="Chrome" height="20px"></sub></sub> `chrome://extensions`
     - <sub><sub><img src="https://upload.wikimedia.org/wikipedia/commons/9/98/Microsoft_Edge_logo_%282019%29.svg" alt="Edge" height="20px"></sub></sub> `edge://extensions`
 3. Enable 'Developer mode'
 4. Select 'Load unpacked'
-5. Select the extracted extension folder
+5. Select the `dist/chromium` folder
 
 ## Getting Started (for <sub><img src="https://upload.wikimedia.org/wikipedia/commons/d/d4/Mozillagecko-logo.svg" height="27px"></sub> Gecko developers/testers)
-1. Download and extract source code
+1. Download and extract source code, then run `npm install` and `npm run build`
 2. Visit the Debugging page
     - <sub><sub><img src="https://upload.wikimedia.org/wikipedia/commons/a/a0/Firefox_logo%2C_2019.svg" alt="Firefox" height="20px"></sub></sub> `about:debugging#/runtime/this-firefox`
 3. Select 'Load Temporary Add-on...'
-4. Select the extracted extension folder
+4. Select `dist/firefox/manifest.json`
 <br><br>
 
 ## Testing
-Testing instructions for local smoke checks, authenticated real-site validation, and manual diagnostics are in [TESTING.md](TESTING.md).
+Automated tests run the built extension in Playwright's Chromium and Firefox on Windows, macOS and Linux (headed browser windows open and **the system clipboard is overwritten** with test files; Linux needs X11 and `xclip`). GitHub Actions runs them on all three for every push.
+```sh
+npm install
+npx playwright install chromium firefox
+npm test                # everything, both browsers
+npm run test:security   # hostile-page security checks and every file-picker mechanism
+npm run test:sites      # live public websites (needs internet)
+npm run lint:firefox    # Mozilla's add-on validator (what addons.mozilla.org runs)
+```
 <br><br>
 
 ## Bugs and Feature requests

@@ -1,5 +1,6 @@
 dist/
 node_modules/
+tests/results/
+tests/report/
+
 playwright-profiles/
-test-results/
-playwright-report/
