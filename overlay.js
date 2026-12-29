@@ -7,8 +7,10 @@ const cnpOverlay = (() => {
     const SIZE = { width: 274, height: 238 };
     const MIN_SCALE = 0.5;
     const PASTE_KEYS = /mac/i.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+    const REPORTS_VISIBILITY = 'isVisible' in IntersectionObserverEntry.prototype;
+    const ACTIVE_VIEW_TRANSITION = CSS.supports('selector(:active-view-transition)') ? ':active-view-transition' : ':not(*)';
 
-    const CSS = `
+    const STYLES = `
         :host {
             all: initial !important;
             display: block !important;
@@ -182,12 +184,12 @@ const cnpOverlay = (() => {
 
         const style = document.createElement('style');
         // textContent, not append(): Firefox applies the page's CSP to appended text
-        style.textContent = CSS;
+        style.textContent = STYLES;
         root.append(style, box);
 
         const place = position(anchor, point, SIZE.width * scale, SIZE.height * scale);
-        // zoom, not transform: Chromium reports downscaled elements as not visible
-        box.style.zoom = scale;
+        // zoom, not transform: Chromium reports downscaled elements as not visible. Undoes any zoom of the page itself
+        box.style.zoom = scale / (host.currentCSSZoom || 1);
         box.style.left = place.x / scale + 'px';
         box.style.top = place.y / scale + 'px';
         host.popover = 'manual';
@@ -202,7 +204,7 @@ const cnpOverlay = (() => {
 
         let visibleSince = performance.now();
         let observer = null;
-        if ('isVisible' in IntersectionObserverEntry.prototype) {
+        if (REPORTS_VISIBILITY) {
             visibleSince = Infinity;
             // Not visible: anything painted over the preview, or a frame that is transparent, clipped or scaled down
             observer = new IntersectionObserver(entries => {
@@ -211,9 +213,12 @@ const cnpOverlay = (() => {
             observer.observe(cover);
         }
 
+        const suggestPaste = () => caption.replaceChildren(`Press ${PASTE_KEYS} to attach`);
         if (files.length) {
             cover.classList.add('ready');
             caption.append('Click to attach to', el('span', 'site', el('bdi', '', siteName())));
+            if (!REPORTS_VISIBILITY && mayBeCovered(host))
+                suggestPaste();
             if (files.length > 1) {
                 const badge = el('span', 'badge', String(files.length));
                 badge.title = files.map(file => file.name).join('\n');
@@ -228,17 +233,30 @@ const cnpOverlay = (() => {
         return {
             host,
             files,
+            suggestPaste,
             // Events are retargeted to the host, so look the part up by position
             partAt: event => root.elementFromPoint(event.clientX, event.clientY)?.closest('[data-part]')?.dataset.part,
-            isOpen: () => host.isConnected && host.parentNode === container && host.matches(':popover-open'),
-            isArmed: () => performance.now() - visibleSince >= ARM_DELAY && !document.documentElement.matches(':active-view-transition'),
-            suggestPaste: () => caption.replaceChildren(`Press ${PASTE_KEYS} to attach`),
+            // Whether the user has been able to see the preview for long enough to click it on purpose
+            isArmed: () => performance.now() - visibleSince >= ARM_DELAY
+                && host.parentNode === container && host.matches(':popover-open')
+                && cover.getBoundingClientRect().width >= PREVIEW.width * MIN_SCALE - 1
+                && !document.documentElement.matches(ACTIVE_VIEW_TRANSITION)
+                && (REPORTS_VISIBILITY || !mayBeCovered(host)),
             setDropping: dropping => drop.classList.toggle('active', dropping),
             close() {
                 observer?.disconnect();
                 host.remove();
             },
         };
+    }
+
+    // Firefox can't tell whether something covers an element. Within one document only the top layer paints above the
+    // overlay, so treat anything else in there as a cover. (Covers drawn by a page around this frame go unnoticed.)
+    function mayBeCovered(host) {
+        const search = root => [...root.querySelectorAll(':popover-open, :modal')].some(element => element !== host && !element.contains(host))
+            || [...root.querySelectorAll('*')].some(element => element.openOrClosedShadowRoot && search(element.openOrClosedShadowRoot));
+        // In Firefox, filters on the root element apply to the top layer too
+        return search(document) || /opacity|blur|brightness|contrast|url/.test(getComputedStyle(document.documentElement).filter);
     }
 
     // Everything outside the topmost modal dialog is inert, so what the user pressed is inside it

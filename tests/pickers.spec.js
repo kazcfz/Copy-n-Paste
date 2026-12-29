@@ -99,7 +99,7 @@ test('the overlay\'s "Upload File" row opens the native picker for the page\'s o
         await press(page, `#${name}`);
         await clickUpload(page);
         await expect.poll(() => pickers.length, { message: name }).toBe(1);
-        expect.soft(await (await pickers[0].element()).evaluate(input => input.id), name).toBe(id);
+        expect.soft(await pickers[0].element().evaluate(input => input.id), name).toBe(id);
         expect.soft(await findOverlay(page), name).toBeNull();
         expect.soft(await page.evaluate(() => window.log), name).toEqual([]);
     }

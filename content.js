@@ -221,7 +221,7 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
             close();
             openNativePicker(input);
         } else if (part === 'preview' && view.files.length) {
-            if (pressed === 'preview' && view.isOpen() && view.isArmed())
+            if (pressed === 'preview' && view.isArmed())
                 attach(view.files);
             else
                 view.suggestPaste();

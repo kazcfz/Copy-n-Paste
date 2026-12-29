@@ -171,8 +171,18 @@ async function expectNoOverlay(page) {
 
 // A real mouse click in the middle of an element, without Playwright's scrolling, retries or added listeners
 async function press(page, target, frame = page.mainFrame()) {
-    const box = await frame.locator(target).first().boundingBox();
-    await page.mouse.click(box.x + Math.min(box.width / 2, 60), box.y + box.height / 2);
+    const element = frame.locator(target).first();
+    const box = await element.boundingBox();
+    const [x, y] = [box.x + Math.min(box.width / 2, 60), box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    // Right after a cross-origin frame has loaded, Chromium still sends mouse events to the <iframe> element instead
+    if (frame !== page.mainFrame())
+        await expect.poll(async () => {
+            await page.mouse.move(x + 1, y);
+            await page.mouse.move(x, y);
+            return element.evaluate(node => node.matches(':hover'));
+        }, { message: 'the frame should receive mouse events' }).toBe(true);
+    await page.mouse.click(x, y);
 }
 
 // The user's confirmation: waits until the preview accepts clicks, then clicks it

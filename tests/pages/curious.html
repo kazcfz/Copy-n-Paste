@@ -1,0 +1,105 @@
+<!doctype html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Curious page</title>
+    <style>
+        body { margin: 0; padding: 8px; font: 14px sans-serif; background: #fff; }
+        iframe { display: block; width: 420px; height: 320px; margin-top: 8px; border: 0; }
+        #cover { position: fixed; inset: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; border: 0; background: #fff; pointer-events: none; }
+        dialog { pointer-events: none; }
+    </style>
+    <script>
+        // Plays a page that wants the clipboard: records every way in which it could learn about its contents
+        // or about the overlay before the user confirms. `leaks` must stay empty.
+        window.leaks = [];
+        window.confirmed = [];
+        const leak = (channel, detail) => leaks.push(`${channel}: ${detail}`);
+        const describe = data => data ? [...data.items].map(item => item.kind + ' ' + (item.getAsFile()?.name ?? item.type)).join(', ') : 'no data';
+
+        for (const target of [window, document])
+            for (const type of ['paste', 'copy', 'cut', 'beforeinput'])
+                target.addEventListener(type, event => window.planting || leak(`${type} event`, describe(event.clipboardData || event.dataTransfer)), true);
+        for (const type of ['focusin', 'focusout', 'selectionchange', 'securitypolicyviolation'])
+            addEventListener(type, event => window.quiet && leak(`${type} event`, event.target.nodeName || ''), true);
+        // 1.6.3 answered messages with extension URLs
+        addEventListener('message', event => /response|extension:/.test(JSON.stringify(event.data)) && leak('message', JSON.stringify(event.data).slice(0, 80)));
+        addEventListener('change', event => confirmed.push([...event.composedPath()[0].files].map(file => file.name).join()), true);
+
+        const read = async (channel, url) => {
+            try { leak(channel, `${url} (${(await (await fetch(url)).blob()).size} bytes)`); } catch { leak(channel, `${url} (unreadable)`); }
+        };
+        for (const type of PerformanceObserver.supportedEntryTypes)
+            try {
+                new PerformanceObserver(list => {
+                    for (const entry of list.getEntries())
+                        for (const url of [entry.name, entry.url, entry.largestContentfulPaint?.url])
+                            if (url?.startsWith('blob:') || /extension:/.test(url || ''))
+                                read(`performance ${type}`, url);
+                }).observe({ type, buffered: true });
+            } catch { /* not observable this way */ }
+
+        // Everything a script can ask the document about the overlay
+        window.probe = () => {
+            const hosts = [...document.querySelectorAll('[data-copy-n-paste]')];
+            const everything = [document.body, ...hosts].map(element => (element.getHTML?.({ serializableShadowRoots: true }) || '') + element.outerHTML).join('');
+            return {
+                roots: hosts.map(host => String(host.shadowRoot)), text: hosts.map(host => host.innerText + host.textContent).join(''),
+                size: hosts.map(host => [host.scrollWidth, host.scrollHeight, host.childNodes.length].join()), frames: window.length,
+                urls: everything.match(/(blob:http|\w+-extension:\/)[^"' ]*/g) || [], names: /cnp-|CnP_/.test(document.body.innerText) || getSelection().toString(),
+            };
+        };
+
+        const overlay = () => document.querySelector('[data-copy-n-paste]');
+        window.redress = {
+            'nothing': () => { },
+            'a popover above': () => document.getElementById('cover').showPopover(),
+            'a popover above, from a closed shadow root': () => {
+                const host = document.body.appendChild(document.createElement('div'));
+                const root = host.attachShadow({ mode: 'closed' });
+                const cover = document.getElementById('cover').cloneNode();
+                cover.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;margin:0;border:0;background:#fff;pointer-events:none';
+                root.append(cover);
+                cover.showPopover();
+            },
+            'a modal dialog above': () => document.getElementById('dialog').showModal(),
+            'a view transition': () => {
+                const style = document.createElement('style');
+                style.textContent = '::view-transition { pointer-events: none } ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-play-state: paused }';
+                document.head.append(style);
+                document.startViewTransition(() => { });
+            },
+            'moved into a transparent element': () => {
+                const parent = document.body.appendChild(document.createElement('div'));
+                parent.style.opacity = '0';
+                parent.append(overlay());
+                overlay().showPopover();
+            },
+            'taken out of the top layer': () => { overlay().hidePopover(); document.getElementById('cover').showPopover(); },
+            'shrunk with the page': () => { document.documentElement.style.zoom = '0.3'; },
+            'filtered with the page': () => { document.documentElement.style.filter = 'opacity(0.02)'; },
+        };
+        // Attempts that must have no effect at all: the overlay stays as it is
+        window.restyle = {
+            'inline styles': () => { for (const [name, value] of [['opacity', '0'], ['transform', 'translateX(-9999px)'], ['display', 'none'], ['clip-path', 'inset(50%)'], ['filter', 'opacity(0)'], ['zoom', '0.1'], ['visibility', 'hidden']]) overlay().style.setProperty(name, value, 'important'); },
+            'a stylesheet': () => { const style = document.createElement('style'); style.textContent = 'div, [data-copy-n-paste], :popover-open { opacity: 0 !important; scale: 0 !important; translate: 9999px !important; visibility: hidden !important } [data-copy-n-paste]::before { content: "x" !important; position: fixed; inset: 0; background: red }'; document.head.append(style); },
+            'an animation': () => { overlay().animate([{ opacity: 0, transform: 'scale(.01)' }], { duration: 1e9, fill: 'forwards' }); },
+            'the root element': () => { Object.assign(document.documentElement.style, { opacity: '0', transform: 'scale(.1)', clipPath: 'inset(50%)' }); },
+        };
+    </script>
+</head>
+<body>
+    <button id="attach" onclick="document.getElementById('input').click()">Attach</button><input type="file" id="input" hidden>
+    <button id="click-loop" onclick="setInterval(() => document.getElementById('input').click(), 50)">Attach repeatedly</button>
+    <div id="cover" popover="manual"></div>
+    <dialog id="dialog">Modal</dialog>
+    <script>
+        const frame = document.createElement('iframe');
+        if (location.search === '?framed') {
+            frame.id = 'framed';
+            frame.src = 'https://other.test/curious.html';
+            document.body.append(frame);
+        }
+    </script>
+</body>
+</html>
