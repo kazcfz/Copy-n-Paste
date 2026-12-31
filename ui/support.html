@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Support Copy-n-Paste</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="common.css">
+    <link rel="stylesheet" href="support.css">
+    <script defer src="../shared.js"></script>
+    <script defer src="common.js"></script>
+    <script defer src="support.js"></script>
+</head>
+<body>
+<main>
+    <header class="row"><img src="../icons/icon48.png" alt=""><h1>Thank you for your support!</h1></header>
+    <p id="error" role="alert"></p>
+    <section>
+        <a class="row" href="https://github.com/sponsors/kazcfz" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21 3.6 12.6a5.8 5.8 0 0 1 8.2-8.2l.2.2.2-.2a5.8 5.8 0 1 1 8.2 8.2Z"/></svg>
+            GitHub Sponsors
+            <svg class="external" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H19V16M19 5 5 19"/></svg>
+        </a>
+    </section>
+    <section>
+        <details>
+            <summary class="row">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="15" rx="3"/><path d="M3 7V5a2 2 0 0 1 2-2h12v3m5 5h-5a2.5 2.5 0 0 0 0 5h5"/></svg>
+                Crypto
+                <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </summary>
+            <!-- <p class="warning">Send only supported assets using the corresponding network.</p> -->
+            <div id="groups"></div>
+        </details>
+    </section>
+</main>
+<template id="group">
+    <article>
+        <img class="logo" alt="">
+        <div>
+            <div class="group-title actions"><h3></h3><span class="badge"></span></div>
+            <div class="address row">
+                <div class="address-value">
+                    <code></code>
+                    <span class="copy-label" role="status"></span>
+                </div>
+                <button class="copy icon">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="8" y="8" width="13" height="13" rx="2"/>
+                        <path d="M4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2"/>
+                        <path class="tick" d="m11 14.5 2.4 2.4 4.6-5"/>
+                    </svg>
+                </button>
+            </div>
+            <p role="alert"></p>
+        </div>
+        <button class="qr" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14v3h3v4m4-7h-3m3 4v3m-7 0h.1M6.5 6.5h.1m10.9 0h.1m-11.1 11h.1"/>
+            </svg>
+        </button>
+        <div class="networks"></div>
+        <p class="notice"></p>
+    </article>
+</template>
+<dialog aria-labelledby="title">
+    <header class="row">
+        <img class="logo" alt="">
+        <div class="group-title actions"><h2 id="title"></h2><span class="badge"></span></div>
+        <button id="close" class="icon" aria-label="Close" title="Close" autofocus>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>
+        </button>
+    </header>
+    <img id="code" alt="Receiving address QR code" width="245" height="245">
+    <code></code>
+    <button class="primary copy" aria-live="polite"><span class="copy-label">Copy address</span></button>
+    <p role="alert"></p>
+    <div class="networks"></div>
+    <p class="notice"></p>
+</dialog>
+</body>
+</html>

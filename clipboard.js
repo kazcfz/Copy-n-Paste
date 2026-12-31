@@ -26,25 +26,76 @@ const cnpClipboard = (() => {
         }
     }
 
-    // `data` is only readable while its paste or drop event is being dispatched
-    function filesFrom(data) {
-        return [...data.items]
-            .filter(item => item.kind === 'file' && !item.webkitGetAsEntry()?.isDirectory)
-            .map(item => item.getAsFile())
-            // Without an entry, a folder looks like an empty file of unknown type
-            .filter(file => file && (file.size > 0 || file.type !== ''))
-            // Always a new File (no bytes are copied): Firefox invalidates objects of the frame above some time after its removal
-            .map(file => new File([file], fileName(file), { type: file.type, lastModified: file.lastModified }));
+    const generated = new WeakSet();
+    const isBitmap = file => generated.has(file);
+    const gecko = cnpSettings.api?.runtime?.getManifest().browser_specific_settings?.gecko;
+
+    // Chromium exposes a file-system entry only for a real file. Firefox synthesizes one
+    // for bitmaps too, with a lastModified timestamp created at paste time.
+    function filesFrom(data, dropped = false) {
+        const files = [];
+        for (const item of data.items) {
+            if (item.kind !== 'file')
+                continue;
+            const entry = item.webkitGetAsEntry?.();
+            const source = item.getAsFile();
+            if (entry?.isDirectory || !source || (!source.size && !source.type))
+                continue;
+            // Firefox invalidates objects from the temporary frame after its removal.
+            const file = new File([source], source.name, { type: source.type, lastModified: source.lastModified });
+            const synthetic = gecko ? Math.abs(Date.now() - file.lastModified) <= 100 : !entry;
+            if (!dropped && synthetic && file.type === 'image/png' && (!file.name || file.name === 'image.png'))
+                generated.add(file);
+            files.push(file);
+        }
+        return files;
     }
 
-    // Both engines call copied image data "image.png"
-    function fileName({ name, type }) {
-        return name && name !== 'image.png' ? name : `CnP_${timestamp()}.${type.split('/').pop()}`;
+    async function encode(file, options) {
+        const mime = cnpSettings.formats[options.format];
+        if (mime === 'image/png')
+            return file; // browser already produced PNG
+        const image = await createImageBitmap(file);
+        const canvas = document.createElement('canvas');
+        try {
+            canvas.width = image.width;
+            canvas.height = image.height;
+            const context = canvas.getContext('2d');
+            const jpeg = mime === 'image/jpeg';
+            if (jpeg) {
+                context.fillStyle = 'white';
+                context.fillRect(0, 0, image.width, image.height);
+            }
+            context.drawImage(image, 0, 0);
+            const quality = jpeg ? options.jpegQuality : options.webpQuality;
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, mime, quality / 100));
+            if (!blob?.size || blob.type !== mime)
+                throw new Error('Encoder unavailable');
+            return blob;
+        } finally {
+            image.close();
+            canvas.width = 0;
+        }
     }
 
-    function timestamp() {
-        return new Date().toLocaleString('en-GB', { hour12: false }).replace(/, /g, '_').replace(/[\/: ]/g, '');
+    // One counter and collision set per confirmation. No encoding on preview or slider changes.
+    async function prepare(files, choices) {
+        const used = new Set(files.filter(file => !isBitmap(file)).map(file => file.name.toLowerCase()));
+        const result = [];
+        let count = 0;
+        for (const file of files) {
+            if (!isBitmap(file)) {
+                result.push(file);
+                continue;
+            }
+            const options = choices[count] || choices[0];
+            const name = cnpSettings.filename(options, ++count, new Date(file.lastModified), used);
+            used.add(name.toLowerCase());
+            const blob = await encode(file, options);
+            result.push(new File([blob], name, { type: blob.type, lastModified: file.lastModified }));
+        }
+        return result;
     }
 
-    return { read, filesFrom };
+    return { read, filesFrom, isBitmap, prepare };
 })();

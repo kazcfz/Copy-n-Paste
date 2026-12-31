@@ -20,12 +20,60 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
 
     const listeners = new AbortController();
     const isFileInput = node => node?.localName === 'input' && node.type === 'file';
+    const { api, request } = cnpSettings;
+    const address = () => location.origin + location.pathname;
+    let page = address(), settings, enabled = false, revision = 0;
+
+    async function check() {
+        const ticket = ++revision;
+        enabled = false;
+        if (!settings)
+            return;
+        try {
+            const allowed = !settings.blacklist || await request('check', { url: page });
+            if (revision !== ticket)
+                return;
+            enabled = allowed;
+        } catch {
+            if (revision !== ticket)
+                return;
+        }
+        if (!enabled) {
+            close();
+            dismissed = null;
+        }
+    }
+
+    function navigate(event) {
+        if (page === address() && !event?.persisted)
+            return;
+        page = address();
+        check();
+        if (self === top)
+            request('navigated').catch(() => {});
+    }
+
+    api.runtime.onMessage.addListener((message, sender, respond) => {
+        if (message.type === 'address' && self === top)
+            respond(address());
+        if (message.type === 'parentChanged' && self !== top)
+            check();
+    });
+    cnpSettings.watch(next => {
+        const changed = next.blacklist !== settings?.blacklist;
+        settings = next;
+        session?.view.theme(settings.appearance);
+        if (changed)
+            check();
+    }).catch(close);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => session?.view.theme(settings.appearance));
 
     // Events on the overlay stay hidden from the page: its popups would take them for clicks outside and close,
     // often destroying the input that is about to be filled
     const OVERLAY_EVENTS = ['pointerdown', 'pointerup', 'pointermove', 'pointerover', 'pointerout', 'pointerenter', 'pointerleave', 'pointercancel',
         'mousedown', 'mouseup', 'mousemove', 'mouseover', 'mouseout', 'mouseenter', 'mouseleave', 'click', 'dblclick', 'auxclick', 'contextmenu',
-        'touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'beforetoggle', 'toggle'];
+        'touchstart', 'touchmove', 'touchend', 'touchcancel', 'wheel', 'dragstart', 'dragenter', 'dragover', 'dragleave', 'drop', 'beforetoggle', 'toggle',
+        'input', 'change', 'keydown', 'keyup'];
 
     function listen() {
         const options = { capture: true, signal: listeners.signal };
@@ -37,6 +85,8 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
         addEventListener('cnp-picker', onAnnouncement, options);
         addEventListener('paste', onPaste, options);
         addEventListener('pagehide', close, options);
+        for (const type of ['cnp-navigation', 'pageshow', 'popstate'])
+            addEventListener(type, navigate, options);
     }
     listen();
     // document.open() removes every listener, ours included. Adding one twice has no effect.
@@ -52,7 +102,7 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     }
 
     function onGesture(event) {
-        if (!event.isTrusted || event.repeat || event.target === session?.view.host)
+        if (!enabled || !event.isTrusted || event.repeat || event.target === session?.view.host)
             return;
         if (session && event.type === 'pointerdown')
             session.pressed = false;
@@ -72,6 +122,8 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     }
 
     function onClick(event) {
+        if (!enabled)
+            return;
         // The gesture that opened the overlay can bring more clicks, such as the one a label forwards to its input
         if (event.isTrusted && session && session.gesture !== gesture.id && event.target !== session.view.host) {
             // Close afterwards: the page's handler for this click may activate the same input again
@@ -95,6 +147,8 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     }
 
     function onAnnouncement(event) {
+        if (!enabled)
+            return;
         const target = event.relatedTarget || event.composedPath()[0];
         // About to be clicked outside the document
         if (isFileInput(target) && !event.cancelable)
@@ -139,7 +193,8 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
 
     // Returns whether the overlay replaces the native picker for this activation
     function takeOver(input) {
-        if (input === native || !navigator.userActivation.isActive || input.matches(':disabled') || input.webkitdirectory || isOrphaned())
+        navigate();
+        if (!enabled || input === native || !navigator.userActivation.isActive || input.matches(':disabled') || input.webkitdirectory || isOrphaned())
             return false;
         // Pickers use up the activation, so further attempts from the same gesture open nothing (label + input.click())
         if (session?.gesture === gesture.id)
@@ -157,7 +212,7 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
             return false;
 
         const anchor = gesture.control?.isConnected ? gesture.control : input;
-        const view = cnpOverlay.open({ anchor, point: gesture.point, multiple: input.multiple }, cnpClipboard.read);
+        const view = cnpOverlay.open({ anchor, point: gesture.point, multiple: input.multiple, settings }, cnpClipboard.read);
         if (!view)
             return false;
         gesture.usedAt = performance.now();
@@ -167,13 +222,13 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
 
     function onPaste(event) {
         // A real paste would give the page these files anyway
-        if (session && event.isTrusted)
+        if (enabled && session && event.isTrusted)
             attachFrom(event, event.clipboardData);
     }
 
     function onOverlayEvent(event) {
         const host = session?.view.host;
-        if (!host)
+        if (!enabled || !host)
             return;
         const onOverlay = event.target === host;
         // Leaving a page element for the overlay is hidden too, or hover menus would close
@@ -193,7 +248,21 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
             case 'pointercancel':
                 session.pressed = false;
                 break;
-            case 'mousedown': // keeps the focus where it is
+            case 'input':
+            case 'change':
+                view.syncControls();
+                break;
+            case 'keydown':
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    dismiss();
+                }
+                break;
+            case 'mousedown': // keep focus in the page except for the native format controls
+                if (view.partAt(event) === 'format')
+                    break;
+                event.preventDefault();
+                break;
             case 'dragstart':
                 event.preventDefault();
                 break;
@@ -240,7 +309,7 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     }
 
     function attachFrom(event, data) {
-        const files = cnpClipboard.filesFrom(data);
+        const files = cnpClipboard.filesFrom(data, event.type === 'drop');
         if (!files.length)
             return;
         event.preventDefault();
@@ -249,13 +318,33 @@ Whenever something is off (no user activation, no room, sandboxed frame, ...), t
     }
 
     // Same result and events as choosing the files in the native picker
-    function attach(files) {
-        const { input } = session;
+    async function attach(files) {
+        const current = session;
+        if (!enabled || !current || current.busy || isOrphaned())
+            return;
+        const { input, view } = current;
+        const selected = input.multiple ? files : files.slice(0, 1);
+        let prepared = selected;
+        if (selected.some(cnpClipboard.isBitmap)) {
+            current.busy = true;
+            try {
+                prepared = await cnpClipboard.prepare(selected, view.choices.map(options => ({ ...options })));
+            } catch {
+                if (current === session)
+                    view.conversionFailed(selected);
+                return;
+            } finally {
+                // A concurrent navigation or settings check can suspend this session.
+                current.busy = false;
+            }
+            if (!enabled || session !== current || !view.host.isConnected || isOrphaned())
+                return;
+        }
         close();
         if (!isFileInput(input))
             return;
         const list = new DataTransfer();
-        for (const file of input.multiple ? files : files.slice(0, 1))
+        for (const file of prepared)
             list.items.add(file);
         input.files = list.files;
         input.dispatchEvent(new Event('input', { bubbles: true, composed: true }));

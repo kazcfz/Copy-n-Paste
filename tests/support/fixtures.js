@@ -24,11 +24,11 @@ function proxyFromEnv() {
     return server ? { server, bypass: process.env.NO_PROXY || process.env.no_proxy || '' } : undefined;
 }
 
-async function launchChromium(channel, extension) {
+async function launchChromium(channel, extension, profile = '') {
     const directory = path.join(DIST, 'chromium');
     const branded = Boolean(channel);
     // Extensions need a persistent context. Headed: headless browsers have a clipboard of their own
-    const context = await chromium.launchPersistentContext('', {
+    const context = await chromium.launchPersistentContext(profile, {
         channel,
         headless: false,
         viewport: VIEWPORT,

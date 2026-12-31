@@ -3,8 +3,8 @@ const path = require('path');
 const archiver = require('archiver');
 
 // List exactly what to include
-const includeFolders = ['icons'];
-const includeFiles = ['clipboard.js', 'overlay.js', 'content.js', 'page.js'];
+const includeFolders = ['icons', 'ui'];
+const includeFiles = ['clipboard.js', 'overlay.js', 'content.js', 'page.js', 'shared.js', 'rules.js', 'background.js'];
 
 function ensureDir(dir) {
     if (!fs.existsSync(dir)) {
@@ -34,6 +34,11 @@ function build(target) {
 
     // Copy whitelisted files/folders
     copyWhitelist(outDir);
+    // Use the same stylesheet inside the closed shadow root without fetching a web-accessible resource.
+    const theme = fs.readFileSync('ui/theme.css', 'utf8');
+    fs.writeFileSync(path.join(outDir, 'theme.js'), 'const cnpTheme = ' + JSON.stringify(theme) + ';\n');
+    fs.copyFileSync('node_modules/tldts/dist/index.umd.min.js', path.join(outDir, 'tldts.js'));
+    fs.copyFileSync('node_modules/tldts/LICENSE', path.join(outDir, 'tldts-LICENSE.txt'));
 
     // Copy platform-specific manifest.json
     fs.copyFileSync(`platform/${target}/manifest.json`, path.join(outDir, 'manifest.json'));

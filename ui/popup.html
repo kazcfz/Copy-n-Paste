@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Copy-n-Paste</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="common.css">
+    <link rel="stylesheet" href="popup.css">
+    <script defer src="../shared.js"></script>
+    <script defer src="common.js"></script>
+    <script defer src="popup.js"></script>
+</head>
+<body>
+    <header class="row">
+        <img src="../icons/icon48.png" width="32" height="32" alt="">
+        <h1>Copy-n-Paste</h1>
+        <a id="rate" target="_blank" rel="noopener noreferrer">Rate</a>
+        <a class="button" href="support.html" target="_blank" rel="noopener">♥ Support</a>
+    </header>
+    <div class="switches">
+        <label class="row spread">Enable on this website<input type="checkbox" role="switch" id="website" disabled></label>
+        <label class="row spread">Enable on this page<input type="checkbox" role="switch" id="page" disabled></label>
+    </div>
+    <nav>
+        <a class="row" href="settings.html#blacklist" target="_blank" rel="noopener">
+            <span class="off-icon" aria-hidden="true"><img src="../icons/icon16.png" width="16" height="16" alt=""><span>OFF</span></span>
+            Blacklisted websites
+        </a>
+        <a class="row" href="settings.html" target="_blank" rel="noopener">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4l.6 2.5 2 .9 2.4-1.2 2.8 3-1.2 2.2.8 2 2 .5v2.2l-2.4.7-1 1.8 1 2.1-2.8 2.6-2.2-1-2 .8-.4 1.4H10l-.6-2-2-.9-2.3 1.1-2.8-2.8 1.1-2.2-.8-2-2-.6v-3l2.4-.7 1-2-1-2.1 2.8-2.4L8 5l1.5-.8z"/><circle cx="12" cy="12" r="3.5"/></svg>
+            Additional settings
+        </a>
+    </nav>
+    <p id="error" role="alert"></p>
+    <footer class="row">
+        <span id="version"></span>
+        <a href="https://github.com/kazcfz/Copy-n-Paste" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a id="issue" target="_blank" rel="noopener noreferrer">Report issue</a>
+    </footer>
+</body>
+</html>

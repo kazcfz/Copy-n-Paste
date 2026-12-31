@@ -1,0 +1,76 @@
+:root { --success: #356407; --success-tint: #8cca2026; }
+:root[data-appearance="dark"] { --success: #b9f302; --success-tint: #b9f30226; }
+main { width: min(824px, 100%); }
+section { padding: 0; }
+section > a, summary { cursor: pointer; padding: 20px 24px; border-radius: inherit; font-size: 17px; font-weight: 600; color: var(--ink); }
+summary { list-style: none; border-radius: 14px; }
+summary::-webkit-details-marker { display: none; }
+section > a:hover, summary:hover { text-decoration: none; background: var(--page); }
+section > a svg:first-child { color: var(--heart); fill: color-mix(in srgb, var(--heart) 12%, transparent); }
+summary svg:first-child { color: var(--accent); }
+.external, .chevron, #close { margin-left: auto; color: var(--muted); }
+details[open] .chevron { transform: rotate(180deg); }
+.warning { margin: 0 24px 4px; padding: 11px 14px; border-radius: var(--radius); color: var(--ink); background: var(--tint); }
+article { position: relative; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; padding-block: 20px; margin-inline: 24px; }
+article + article { border-top: 1px solid var(--line); }
+.logo { width: 34px; height: 34px; border-radius: 50%; }
+.group-title { gap: 4px 8px; }
+.badge { background: var(--tint); color: var(--accent); border-radius: 6px; padding: .3em .6em; font-size: .8em; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.badge:empty { display: none; }
+.address { gap: 3px; }
+code { font: 14px/1.5 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; user-select: all; }
+.address code { color: var(--muted); }
+/* Keep the full address's footprint, including wrapped lines, during feedback. */
+.address-value { display: grid; align-items: center; min-width: 0; }
+.address-value > * { grid-area: 1 / 1; }
+.address-value .copy-label { font-size: 14px; font-weight: 600; color: var(--success); }
+article.copied::before { content: ""; position: absolute; inset: 4px -12px; z-index: -1; border-radius: var(--radius); background: var(--success-tint); }
+article.copied code { visibility: hidden; }
+article.copied .copy { color: var(--success); }
+article.copied .copy:hover { background: var(--success-tint); }
+.tick { display: none; }
+.copied .tick { display: inline; stroke-width: 2.2; }
+.qr { align-self: start; padding: 9px; color: var(--accent); border-color: var(--line); }
+.qr svg { width: 23px; height: 23px; }
+.networks {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 25rem;
+    gap: 10px 14px;
+    margin-block: 9px 4px;
+}
+article .networks, article .notice { grid-column: 2 / -1; }
+.networks img { width: 19px; height: 19px; border-radius: 50%; }
+.networks .row { gap: 5px; font-size: 13px; }
+.notice { font-size: 13px; margin-top: 10px; }
+article p:empty, .networks:empty, dialog p:empty { display: none; }
+dialog { text-align: center; }
+dialog h2 { text-align: left; }
+#code { display: block; max-width: 100%; height: auto; margin: 18px auto; background: white; forced-color-adjust: none; }
+dialog code { display: block; }
+dialog .copy { margin: 16px auto 8px; min-width: 166px; }
+dialog.copied .copy { background: var(--success); color: var(--surface); filter: none; }
+dialog .networks { margin-top: 20px; text-align: left; }
+@media (prefers-reduced-motion: no-preference) {
+    dialog .copy { transition: transform .32s cubic-bezier(.2, 1.8, .45, 1); }
+    dialog .copy:active { transform: scale(.95); transition: transform .08s ease-out; }
+}
+@media (max-width: 530px) {
+    section > a, summary { padding: 16px; }
+    article, .warning { margin-inline: 12px; }
+    .logo { width: 26px; height: 26px; }
+    article { column-gap: 7px; }
+    article.copied::before { inset-inline: -6px; }
+    code { font-size: 13px; }
+    .qr { padding: 6px; }
+}
+@media (max-width: 430px) {
+    dialog { max-width: calc(100% - 24px); padding-inline: 12px; }
+    article .networks { grid-column: 1 / -1; margin-top: 14px; }
+    .networks { column-gap: 6px; }
+    .networks .row { gap: 4px; font-size: 12px; }
+    .networks img { width: 17px; height: 17px; }
+}
+@media (max-width: 315px) {
+    .networks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

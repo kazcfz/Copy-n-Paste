@@ -12,6 +12,8 @@
     "archiver": "^7.0.1"
   },
   "devDependencies": {
-    "@playwright/test": "1.60.0"
+    "@playwright/test": "1.60.0",
+    "jsqr": "1.4.0",
+    "tldts": "7.6.10"
   }
 }

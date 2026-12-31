@@ -14,7 +14,7 @@ const cnpOverlay = (() => {
     const REPORTS_VISIBILITY = 'isVisible' in IntersectionObserverEntry.prototype;
     const ACTIVE_VIEW_TRANSITION = CSS.supports('selector(:active-view-transition)') ? ':active-view-transition' : ':not(*)';
 
-    const STYLES = `
+    const STYLES = cnpTheme + `
         :host {
             all: initial !important;
             display: block !important;
@@ -44,8 +44,7 @@ const cnpOverlay = (() => {
             position: absolute;
             width: ${SIZE.width}px;
             height: ${SIZE.height}px;
-            font: medium/1.25 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-            color: #212529;
+            line-height: 1.25;
             text-align: center;
             user-select: none;
             cursor: default;
@@ -55,10 +54,10 @@ const cnpOverlay = (() => {
             inset: 0;
             box-sizing: border-box;
             pointer-events: auto;
-            background-color: rgba(240, 240, 240, .75);
-            backdrop-filter: blur(15px);
-            border: 1px solid #bebebe;
-            border-radius: 8px;
+            background-color: var(--glass);
+            backdrop-filter: blur(var(--blur));
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
             box-shadow: 0 10px 15px rgba(0, 0, 0, .35);
         }
         .preview {
@@ -82,9 +81,9 @@ const cnpOverlay = (() => {
             transform: translate(-50%, -50%);
             line-height: .85;
             padding: .3em .5em;
-            background-color: rgb(240, 240, 240);
-            border: 1px solid #bebebe;
-            border-radius: 8px;
+            background-color: var(--badge);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
         }
         /* Its own element, without effects: Chromium reports elements with a backdrop-filter as never visible */
         .cover {
@@ -96,7 +95,7 @@ const cnpOverlay = (() => {
             pointer-events: auto;
         }
         .cover.ready { cursor: pointer; }
-        .cover.ready:hover, .upload:hover { background-color: rgba(0, 0, 0, .1); }
+        .cover.ready:hover, .upload:hover { background-color: var(--hover); }
         .caption {
             display: flex;
             justify-content: center;
@@ -136,14 +135,25 @@ const cnpOverlay = (() => {
         }
         @keyframes spin { to { transform: rotate(360deg); } }
 
-        @media (prefers-color-scheme: dark) {
-            .box { color: white; }
-            .panel { background-color: rgba(25, 25, 25, .85); backdrop-filter: blur(50px); border-color: #444449; }
-            .badge { background-color: rgb(57, 57, 57); border-color: #444449; }
-            .cover.ready:hover, .upload:hover { background-color: rgba(255, 255, 255, .1); }
-            .spinner { border-color: #505050; border-top-color: transparent; }
-            .icon { color: #bdbdbd; }
+        [data-appearance=dark] .spinner { border-color: #505050; border-top-color: transparent; }
+        [data-appearance=dark] .icon { color: #bdbdbd; }
+        /* Keep the outside hit area and the Upload row identical for every clipboard. */
+        .bitmap .preview { height: 119px; }
+        .bitmap .cover { height: 139px; }
+        .bitmap canvas { max-height: 100%; object-fit: contain; }
+        .formats {
+            height: 34px;
+            display: flex;
+            gap: 5px;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
         }
+        .formats select { border: 1px solid var(--border); border-radius: 5px; padding: 3px; background: var(--surface); }
+        .formats input { width: 64px; margin: 0; }
+        .formats output { width: 34px; font-variant-numeric: tabular-nums; }
+        .error { position: absolute; top: 8px; left: 8px; right: 8px; background: var(--surface); color: var(--warning); font-size: 13px; border-radius: 5px; }
+        .error:not(:empty) { padding: 6px; }
     `;
 
     const PLUS = ['M8 2a.5.5 0 0 1 .5.5v5h5a.5.5 0 0 1 0 1h-5v5a.5.5 0 0 1-1 0v-5h-5a.5.5 0 0 1 0-1h5v-5A.5.5 0 0 1 8 2'];
@@ -160,7 +170,7 @@ const cnpOverlay = (() => {
 
     // Returns null when no usable overlay can be shown here. `readFiles` gets the shadow root before anything is painted
     // and returns the clipboard's files.
-    function open({ anchor, point, multiple }, readFiles) {
+    function open({ anchor, point, multiple, settings }, readFiles) {
         const scale = Math.min(1, innerWidth / SIZE.width, innerHeight / SIZE.height);
         if (scale < MIN_SCALE)
             return null;
@@ -170,18 +180,43 @@ const cnpOverlay = (() => {
         const root = host.attachShadow({ mode: 'closed' });
         const container = modalAround(anchor) || document.documentElement;
         container.append(host);
-        const files = readFiles(root);
+        let files = readFiles(root);
         if (!files) {
             host.remove();
             return null;
         }
 
-        const preview = el('div', 'preview', el('div', 'spinner'));
+        let preview = el('div', 'preview');
         const caption = el('div', 'caption');
         const cover = el('div', 'cover');
         const drop = el('div', 'drop', icon(PLUS, 'plus'), 'Drop files here');
         const upload = el('div', 'upload', icon(PLUS, 'plus'), ' ', multiple ? 'Upload Files' : 'Upload File');
-        const box = el('div', 'box', el('div', 'panel', preview, caption, el('hr', 'line'), upload), cover, drop);
+        const error = el('div', 'error');
+        error.setAttribute('role', 'alert');
+        const panel = el('div', 'panel', preview, caption, el('hr', 'line'), upload, error);
+        const box = el('div', 'box', panel, cover, drop);
+        const choices = [{ ...settings }];
+        let controls;
+        function displayFile(file) {
+            // A slow decoder for a previous selection can only paint into its detached preview.
+            const next = el('div', 'preview', el('div', 'spinner'));
+            preview.replaceWith(next);
+            preview = next;
+            showPreview(next, file);
+        }
+        function configure() {
+            const images = (multiple ? files : files.slice(0, 1)).filter(cnpClipboard.isBitmap);
+            if (!images.length)
+                return;
+            controls?.row.remove();
+            while (choices.length < images.length)
+                choices.push({ ...settings });
+            controls = formatControls(choices, images.length, error, index => displayFile(images[index]));
+            caption.after(controls.row);
+            box.classList.add('bitmap');
+        }
+        configure();
+        cnpSettings.theme(box, settings.appearance);
         upload.dataset.part = 'upload';
         caption.setAttribute('role', 'status');
 
@@ -209,7 +244,9 @@ const cnpOverlay = (() => {
         // offer explicit paste from the outset and keep the preview out of the click targets.
         const embedded = self !== top;
         let observer, observation, pending;
-        if (files.length && (!embedded || REPORTS_VISIBILITY)) {
+        function observe() {
+            if (!files.length || observer || (embedded && !REPORTS_VISIBILITY))
+                return;
             // Include the caption. 100 ms is the minimum interval between visibility reports.
             observer = new IntersectionObserver(entries => {
                 observation = entries.at(-1);
@@ -222,16 +259,21 @@ const cnpOverlay = (() => {
             cover.dataset.part = 'preview';
             cover.classList.add('ready');
         }
-        if (files.length) {
+        function showFiles() {
+            observe();
             const action = observer ? 'Click' : `Press ${PASTE_KEYS}`;
-            caption.append(`${action} to attach to`, el('span', 'site', el('bdi', '', siteName())));
+            caption.replaceChildren(`${action} to attach to`, el('span', 'site', el('bdi', '', siteName())));
+            box.querySelector('.badge')?.remove();
             if (files.length > 1) {
                 const badge = el('span', 'badge', String(files.length));
                 badge.title = files.map(file => file.name).join('\n');
                 box.insertBefore(badge, cover);
             }
-            showPreview(preview, files[0]);
-        } else {
+            displayFile(files[0]);
+        }
+        if (files.length)
+            showFiles();
+        else {
             preview.replaceChildren(el('span', 'empty', 'Screenshot / Copy / Drop files'));
             caption.append(`then press ${PASTE_KEYS}`);
         }
@@ -246,6 +288,17 @@ const cnpOverlay = (() => {
 
         return {
             host,
+            choices,
+            theme: appearance => cnpSettings.theme(box, appearance),
+            syncControls: () => controls?.sync(),
+            conversionFailed(attempt) {
+                if (attempt[0] !== files[0] || attempt.length !== files.length) {
+                    files = attempt;
+                    configure();
+                    showFiles();
+                }
+                error.textContent = 'Image conversion failed. Choose another format and try again.';
+            },
             // Events are retargeted to the host. Check the actual part at both press and click.
             partAt({ clientX, clientY }) {
                 const part = root.elementFromPoint(clientX, clientY)?.closest('[data-part]')?.dataset.part;
@@ -275,6 +328,51 @@ const cnpOverlay = (() => {
                 host.remove();
             },
         };
+    }
+
+    function formatControls(choices, count, error, selectImage) {
+        const row = el('div', 'formats');
+        row.dataset.part = 'format';
+        const image = el('select');
+        image.setAttribute('aria-label', 'Clipboard image');
+        if (count > 1) {
+            for (let i = 0; i < count; i++)
+                image.append(new Option('#' + (i + 1), i));
+            row.append(image);
+        } else {
+            row.append('Attach as');
+        }
+        const format = el('select');
+        format.setAttribute('aria-label', 'Attach as');
+        for (const key of Object.keys(cnpSettings.formats))
+            format.append(new Option(key === 'webp' ? 'WebP' : key.toUpperCase(), key));
+        const quality = el('input');
+        quality.setAttribute('aria-label', 'Compression quality');
+        Object.assign(quality, { type: 'range', min: '1', max: '100' });
+        const value = el('output');
+        row.append(format, quality, value);
+        let current;
+        function sync() {
+            const options = choices[image.selectedIndex] || choices[0];
+            const changed = current !== options || options.format !== format.value;
+            if (current !== options) {
+                if (current)
+                    selectImage(image.selectedIndex);
+                format.value = options.format;
+            }
+            current = options;
+            options.format = format.value;
+            const key = options.format === 'webp' ? 'webpQuality' : 'jpegQuality';
+            quality.hidden = value.hidden = options.format === 'png';
+            if (changed)
+                quality.value = options[key];
+            options[key] = Number(quality.value);
+            value.textContent = quality.value + '%';
+            error.textContent = '';
+        }
+        row.addEventListener('change', sync);
+        sync();
+        return { row, sync };
     }
 
     // A pointer-events:none cover passes hit tests. Firefox can't report occlusion, and Chromium's last
@@ -330,7 +428,11 @@ const cnpOverlay = (() => {
         try {
             if (type === 'image') {
                 const image = await createImageBitmap(file).catch(() => decode('img', 'load', file));
-                return preview.replaceChildren(paint(image, image.naturalWidth ?? image.width, image.naturalHeight ?? image.height));
+                try {
+                    return preview.replaceChildren(paint(image, image.naturalWidth ?? image.width, image.naturalHeight ?? image.height));
+                } finally {
+                    image.close?.();
+                }
             }
             if (type === 'video') {
                 const video = await decode('video', 'loadeddata', file);

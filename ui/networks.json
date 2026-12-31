@@ -1,0 +1,44 @@
+[
+    {
+        "id": "ethereum",
+        "name": "Ethereum/EVM",
+        "badge": "USDC preferred ♥",
+        "address": "0xeFf64Aa336a7F7838632409CAfE01Bc0D2417671",
+        "networks": [
+            { "id": "ethereum", "name": "Ethereum", "icon": "ethereum.svg" },
+            { "id": "linea", "name": "Linea", "icon": "linea.svg" },
+            { "id": "base", "name": "Base", "icon": "base.svg" },
+            { "id": "bnb", "name": "BNB Chain", "icon": "binance-smart-chain.svg" },
+            { "id": "polygon", "name": "Polygon", "icon": "polygon.svg" },
+            { "id": "monad", "name": "Monad", "icon": "monad.svg" },
+            { "id": "op", "name": "OP", "icon": "optimism.svg" },
+            { "id": "arbitrum", "name": "Arbitrum", "icon": "arbitrum-one.svg" },
+            { "id": "arc", "name": "Arc", "icon": "arc.svg" }
+        ]
+    },
+    {
+        "id": "bitcoin",
+        "name": "Bitcoin",
+        "address": "bc1qd0twr9e97rf9ytr0kpctswnysw4a2unmf4szhj",
+        "networks": [{ "id": "bitcoin", "name": "Bitcoin", "icon": "bitcoin.svg" }]
+    },
+    {
+        "id": "solana",
+        "name": "Solana",
+        "address": "8tHgRo41dr9ApE8em2qo47tbr8EHzF7ebn1Wk8aAJEdk",
+        "networks": [{ "id": "solana", "name": "Solana", "icon": "solana.svg" }]
+    },
+    {
+        "id": "tron",
+        "name": "Tron",
+        "address": "TUB6kJoxydDMWkWGSwScL1JS3B85UQKJFS",
+        "networks": [{ "id": "tron", "name": "Tron", "icon": "tron.svg" }]
+    },
+    {
+        "id": "stellar",
+        "name": "Stellar",
+        "badge": "XLM only",
+        "address": "GC2KTMNEE5IFUTWHGGTBQWT5JQLXABJ3QNBCETYYSXYM6LABKSX5BSJB",
+        "networks": [{ "id": "stellar", "name": "Stellar", "icon": "stellar.svg" }]
+    }
+]

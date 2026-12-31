@@ -7,6 +7,7 @@ and grants nothing: content.js applies the same checks as to any click.
     const { apply } = Reflect;
     const { dispatchEvent } = EventTarget.prototype;
     const Mouse = MouseEvent;
+    const Signal = Event;
 
     const isFileInput = node => node?.localName === 'input' && node.type === 'file';
 
@@ -34,4 +35,13 @@ and grants nothing: content.js applies the same checks as to any click.
         if (!isFileInput(input) || announce(input, true))
             return apply(showPicker, input, args);
     });
+
+    // Firefox lacks the Navigation API on some supported versions. This signal carries
+    // no URL or decision. The isolated script reads the actual location itself.
+    for (const method of ['pushState', 'replaceState'])
+        patch(History.prototype, method, (update, history, args) => {
+            const result = apply(update, history, args);
+            apply(dispatchEvent, document, [new Signal('cnp-navigation')]);
+            return result;
+        });
 })();

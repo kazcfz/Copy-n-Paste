@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Copy-n-Paste settings</title>
+    <link rel="stylesheet" href="theme.css">
+    <link rel="stylesheet" href="common.css">
+    <link rel="stylesheet" href="settings.css">
+    <script defer src="../shared.js"></script>
+    <script defer src="common.js"></script>
+    <script defer src="settings.js"></script>
+</head>
+<body>
+<main>
+    <header class="row"><img src="../icons/icon48.png" alt=""><h1>Copy-n-Paste settings</h1></header>
+    <p id="error" role="alert"></p>
+    <section class="actions spread" aria-labelledby="appearance-title">
+        <h2 id="appearance-title">Appearance</h2>
+        <div class="actions" id="appearance" role="radiogroup" aria-labelledby="appearance-title">
+            <label><input type="radio" name="appearance" value="auto">Auto</label>
+            <label><input type="radio" name="appearance" value="dark">Dark</label>
+            <label><input type="radio" name="appearance" value="light">Light</label>
+        </div>
+    </section>
+    <section id="blacklist" aria-labelledby="list-title" tabindex="-1">
+        <h2 id="list-title">Blacklisted websites</h2>
+        <p id="syntax">Enter one rule per line. Start comments with <code>#</code>. Page rules ignore queries and fragments.</p>
+        <div class="examples">
+            <code>example.com</code><small>Disable the site and its subdomains</small>
+            <code>https://example.org/page</code><small>Disable one page</small>
+            <code>+https://example.com/page</code><small>Enable a page on a disabled site</small>
+        </div>
+        <textarea id="rules" rows="8" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off" aria-labelledby="list-title" aria-describedby="syntax" disabled></textarea>
+        <div id="conflict" hidden>
+            <p role="alert">The saved list changed while you were editing. Compare it below and merge any changes into your draft above. Discard loads the saved list.</p>
+            <textarea readonly id="latest" aria-label="Latest saved list" rows="5" wrap="off"></textarea>
+            <button id="review">I reviewed the saved list</button>
+        </div>
+        <div class="actions">
+            <button class="primary" id="save" disabled>Save</button>
+            <button id="discard" disabled>Discard</button>
+            <small id="list-status" role="status"></small>
+            <button id="import-list">Import TXT</button>
+            <button id="export-list">Export TXT</button>
+            <input hidden type="file" id="txt" accept=".txt,text/plain" aria-label="Import blacklist">
+        </div>
+    </section>
+    <section>
+        <h2>Clipboard image/bitmap filename</h2>
+        <div class="actions" id="presets">
+            <p>Presets:</p>
+            <button data-pattern="CnP_%d%m%y_%h%n%s">Text + Date/Time</button>
+            <button data-pattern="image_%c">Text + Number</button>
+            <button data-pattern="%c">Number only</button>
+        </div>
+        <div class="actions">
+            <input type="text" id="template" aria-label="Filename pattern" spellcheck="false" autocomplete="off">
+            <select id="token" aria-label="Insert token">
+                <option value="">Insert token</option>
+                <optgroup label="Date and time">
+                    <option value="%y">Year · %y</option><option value="%m">Month · %m</option>
+                    <option value="%d">Day · %d</option><option value="%h">Hour · %h</option>
+                    <option value="%n">Minute · %n</option><option value="%s">Second · %s</option>
+                    <option value="%t">Unix timestamp · %t</option>
+                </optgroup>
+                <option value="%c">Number · %c</option>
+            </select>
+        </div>
+        <div class="actions spread">
+            <span>Example: <output id="example" for="template padding format"></output></span>
+            <button id="default">Restore default</button>
+        </div>
+        <label class="row">Number of digits <input type="number" min="1" max="9" id="padding"></label>
+        <p>Counter starts at 1 for each attachment and increments for each image. Reloading the page resets the counter.</p>
+    </section>
+    <section>
+        <div class="actions spread">
+            <h2><label for="format">Default clipboard image/bitmap format</label></h2>
+            <select id="format">
+                <option value="png">PNG</option><option value="jpg">JPG</option>
+                <option value="jpeg">JPEG</option><option value="webp">WebP</option>
+            </select>
+        </div>
+        <div class="row" id="compression" hidden>
+            <label for="quality">Quality</label>
+            <input type="range" id="quality" min="1" max="100">
+            <output for="quality" id="percent"></output>
+        </div>
+    </section>
+    <section>
+        <h2>Backup and restore</h2>
+        <p>Back up all saved settings, including the blacklist. Unsaved edits are excluded.</p>
+        <div class="actions">
+            <button id="backup">Export JSON</button><button id="import-backup">Restore JSON</button>
+            <input hidden id="json" type="file" accept=".json,application/json" aria-label="Import settings">
+            <small id="backup-status" role="status"></small>
+        </div>
+    </section>
+</main>
+<dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title"></h2>
+    <p></p>
+    <div class="actions">
+        <button id="cancel" autofocus>Cancel</button>
+        <button class="primary" id="restore"></button>
+    </div>
+</dialog>
+</body>
+</html>

@@ -21,12 +21,15 @@ In an embedded page, Firefox cannot tell whether the surrounding page has hidden
 <br><br>
 
 ## 🚀 Features
-- **Lightweight** – Less than 0.03MB!
-- **Clean & Simple GUI** – 1 interface only!
+- **Site and page controls** – Use the toolbar switches or edit your blacklist in Settings.
+- **Clipboard image options** – Choose filenames, numbering and PNG, JPG, JPEG or WebP output. Adjust format and quality for an individual attachment in the preview.
+- **Appearance and backups** – Follow the system theme or choose Light or Dark. Export and restore your preferences locally.
 - **Screenshot upload** – Simply snap and upload!
 - **Copy and paste** – Copy images online!
 - **Drag and drop** – Drag files directly from your computer!
 - **Wide cross-site compatibility** – Works on popular websites (Google Docs, Hugging Face, Facebook, Instagram, Twitter, YouTube, and more)!
+
+See [Settings and clipboard images](docs/SETTINGS.md) for rule examples, filename tokens and browser limitations. The toolbar's **♥ Support** link opens [GitHub Sponsors and offline receiving addresses](docs/SUPPORT.md).
 <br><br>
 
 ## Browser Compatibility
@@ -46,7 +49,7 @@ In an embedded page, Firefox cannot tell whether the surrounding page has hidden
 
 <i>Legend: **✓** Compatible, **⨉** Not compatible, **?** Untested</i><br>
 <i>*Works with Opera Easy Files enabled, which is activated when clicking [+ Upload File] button.</i><br>
-<i>Requires Chromium 111+ or Firefox 140+.</i>
+<i>Requires Chromium 114+ or Firefox 140+ (142+ on Android).</i>
 
 </td></tr></table>
 <br><br>
@@ -69,18 +72,17 @@ In an embedded page, Firefox cannot tell whether the surrounding page has hidden
 <br><br>
 
 ## Testing
-Automated tests run the built extension in Playwright's Chromium and Firefox on Windows, macOS and Linux (headed browser windows open and **the system clipboard is overwritten** with test files; Linux needs X11 and `xclip`). GitHub Actions runs them on all three for every push.
+Automated tests run the built extension in Playwright's Chromium and Firefox on Windows, macOS and Linux. Headed browser windows open and **the system clipboard is overwritten** with test files. Linux needs X11 and `xclip`. GitHub Actions runs the picker and privacy checks on all three platforms.
 ```sh
 npm install
 npx playwright install chromium firefox
 npm run build           # tests load the unpacked extensions from dist/
 npm test                # everything, both browsers
 npm run test:security   # hostile-page security checks and every file-picker mechanism
-npm run test:sites      # live public websites (needs internet)
 npm run lint:firefox    # Mozilla's add-on validator (what addons.mozilla.org runs)
 ```
 <br><br>
 
 ## Bugs and Feature requests
-Please first check for [existing and closed issues](https://github.com/kazcfz/Paste-Image-Uploader/issues?q=is%3Aissue).<br>
-If it's new, please [create a new issue](https://github.com/kazcfz/Paste-Image-Uploader/issues/new/choose).
+Please first check for [existing and closed issues](https://github.com/kazcfz/Copy-n-Paste/issues?q=is%3Aissue).<br>
+If it's new, please [create a new issue](https://github.com/kazcfz/Copy-n-Paste/issues/new/choose). The toolbar's **Report issue** link prefills the bug report with the extension version, browser, platform and language. Review the report before submitting it.

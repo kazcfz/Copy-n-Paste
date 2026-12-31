@@ -8,6 +8,9 @@
       "gecko_android": { "strict_min_version": "142.0" }
     },
     "manifest_version": 2,
+    "browser_action": { "default_popup": "ui/popup.html", "default_title": "Copy-n-Paste" },
+    "options_ui": { "page": "ui/settings.html", "open_in_tab": true },
+    "background": { "scripts": ["tldts.js", "shared.js", "rules.js", "background.js"], "persistent": false },
     "name": "Copy-n-Paste: Clipboard Upload Simplified",
     "version": "0.0.0",
     "description": "Simplifies uploading copied screenshots, images, files from clipboard.",
@@ -16,7 +19,7 @@
         "48": "icons/icon48.png",
         "128": "icons/icon128.png"
     },
-    "permissions": ["clipboardRead"],
+    "permissions": ["clipboardRead", "storage"],
     "content_scripts": [
       {
         "js": ["page.js"],
@@ -27,7 +30,7 @@
         "matches": ["<all_urls>"]
       },
       {
-        "js": ["clipboard.js", "overlay.js", "content.js"],
+        "js": ["shared.js", "theme.js", "clipboard.js", "overlay.js", "content.js"],
         "run_at": "document_start",
         "all_frames": true,
         "match_origin_as_fallback": true,

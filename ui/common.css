@@ -1,0 +1,46 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font-size: 15px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.025em; }
+h2 { font-size: 18px; }
+h3 { font-size: 15px; }
+p, small, .muted { color: var(--muted); }
+p, small { font-size: 14px; }
+a { color: var(--accent); text-decoration: none; font-weight: 550; }
+a:hover { text-decoration: underline; }
+svg { width: 19px; height: 19px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.row, .actions, button, .button { display: flex; align-items: center; gap: 10px; }
+.actions { flex-wrap: wrap; }
+.spread { justify-content: space-between; }
+button, .button, select, textarea, input:is([type=text],[type=number]) {
+    font-size: 14px;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    min-width: 0;
+}
+button, .button { justify-content: center; color: var(--ink); font-weight: 550; cursor: pointer; gap: 7px; }
+:is(button, .button):hover { text-decoration: none; background: var(--badge); }
+.primary { color: var(--on-accent); background: var(--accent); border-color: transparent; }
+.primary:hover { background: var(--accent); filter: brightness(1.1); }
+:disabled { cursor: default; opacity: .55; }
+:where(input,select,textarea):focus-visible { outline-offset: 1px; }
+.icon { padding: 8px; flex: none; border: 0; background: transparent; color: var(--muted); }
+main { width: min(760px, 100%); margin: auto; padding: 44px 18px 60px; }
+main > header { margin-bottom: 30px; gap: 14px; }
+main > header img { width: 44px; }
+section, dialog { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 24px; }
+section + section { margin-top: 18px; }
+section > * + * { margin-top: 14px; }
+section > h2 + p { margin-top: 6px; }
+dialog { width: min(410px, calc(100% - 24px)); color: var(--ink); box-shadow: 0 10px 32px #0004; }
+dialog::backdrop { background: #09091680; }
+[role="alert"] { color: var(--warning); }
+[role="alert"]:empty { display: none; }
+@media (max-width: 500px) {
+    main { padding: 24px 10px; }
+    h1 { font-size: 22px; }
+    section, dialog { padding: 16px; }
+}

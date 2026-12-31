@@ -26,3 +26,13 @@ The former `isArmed()` combined visibility and elapsed time. `partAt()` now repo
 The checks establish an opportunity to see the control. They cannot prove attention or detect every change between observations. Searching shadow trees costs work on large pages, and another open popover can block a genuine click even when it sits behind the preview. The browser can also report visibility conservatively.
 
 Run `npm run test:security` for privacy and picker regressions. For the complete suite run `npm run build` followed by `npm test`. Both runs use the system clipboard.
+
+## Settings and delivery
+
+Chromium loads `background.js` as an MV3 worker. Firefox loads the same code in a non-persistent MV2 background page. The background script serializes writes to one `storage.local` key, `settings`. It re-reads the latest record for each update. The blacklist editor compares its original text with the saved list before writing. Restore validates the entire backup and compares the current record with the one shown at confirmation. Each replacement takes one storage write. A quota or validation failure leaves the previous record intact.
+
+`shared.js` provides defaults, validation, filename formatting and change subscriptions. Extension pages and isolated scripts listen for `storage.onChanged`. The build embeds `ui/theme.css` in the closed shadow root so theme changes require no page-visible extension URL. No clipboard payload is stored or sent through the background.
+
+`rules.js` runs in the background. It uses the bundled [tldts](https://github.com/remusao/tldts) public suffix data, including private suffixes. The build copies the pinned UMD distribution and its MIT licence. A content script reports its own origin and path over extension messaging. Tab IDs and top-frame messages let the background set the per-tab OFF badge without the tabs permission. Embedded documents respect both their own rules and a disabled top page. History events only signal the isolated script to check the actual location. Disabled pages bypass picker interception. Until settings are available, the browser handles the picker.
+
+The overlay keeps the original preview and upload hit tests. Only generated images get format controls. Encoding starts after confirmation. Pending work belongs to one session and cannot deliver to a replacement overlay. A failed conversion leaves the original snapshot available for a retry. See [settings and clipboard images](SETTINGS.md) and [support assets](SUPPORT.md).

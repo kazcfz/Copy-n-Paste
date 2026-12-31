@@ -1,0 +1,47 @@
+/* Also embedded by build.js inside the overlay's closed shadow root. */
+:root, .box {
+    font: medium/1.45 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", "Liberation Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    color-scheme: light;
+    --ink: #212529;
+    --muted: #62616c;
+    --border: #bebebe;
+    --line: #dedde4;
+    --page: #f6f5f8;
+    --surface: #fff;
+    --glass: rgba(240, 240, 240, .75);
+    --blur: 15px;
+    --badge: #f0f0f0;
+    --hover: rgba(0, 0, 0, .1);
+    --accent: #6246a5;
+    --on-accent: #fff;
+    --tint: #f0eafd;
+    --heart: #ad295d;
+    --warning: #a13030;
+    --radius: 8px;
+    color: var(--ink);
+    accent-color: var(--accent);
+}
+[data-appearance="dark"] {
+    color-scheme: dark;
+    --ink: #fff;
+    --muted: #bebdc9;
+    --border: #595960;
+    --line: #414147;
+    --page: #19191c;
+    --surface: #252529;
+    --glass: rgba(25, 25, 25, .85);
+    --blur: 50px;
+    --badge: #393939;
+    --hover: rgba(255, 255, 255, .1);
+    --accent: #c6adff;
+    --on-accent: #28194a;
+    --tint: #3b3152;
+    --heart: #ffa1c7;
+    --warning: #ffaaa3;
+}
+:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select, input[type="range"] { cursor: pointer; }
